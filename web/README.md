@@ -1,0 +1,143 @@
+# Creator Brain web app
+
+The real app (PRD Phase 1), mobile-web first: Next.js 16 (App Router, React Server Components), strict TypeScript, Supabase (Postgres, Auth, Storage) in the EU (Frankfurt), hosted on Vercel. AI runs in `../worker/` on the always-on Mac through the Claude subscription: the app only queues AI jobs. The design comes from `../prototype/`, which stays the design sandbox.
+
+**Step 1 of 6 (this step):**
+
+- Sign-in by email magic link for allowlisted addresses.
+- The phone and desktop shell.
+- Dashboard listing your projects, a minimal "new project" form, and Settings (language, theme, AI computer status).
+- The whole Phase 1 database with Row Level Security.
+- The AI job queue.
+- The `/api/v1` API for a future native app.
+
+Studio, Create, Looks and Strategy are placeholders for now.
+
+## Run locally
+
+```sh
+cd web
+nvm use            # Node 24 (any Node >= 24 works)
+npm ci
+cp .env.example .env.local   # fill in after creating the Supabase project (below)
+npm run dev        # http://localhost:3000
+```
+
+| Script | What |
+| --- | --- |
+| `npm run dev` / `build` / `start` | Next.js. The build needs no credentials: env is read at request time. |
+| `npm run lint` / `typecheck` | ESLint (next/core-web-vitals + TypeScript), `tsc --noEmit` |
+| `npm test` | Vitest. Includes the migrations and RLS run on real Postgres (PGlite), repositories with a mocked Supabase client, validators, the allowlist, and the i18n checker. |
+| `npm run test:e2e` | Playwright smoke tests of public pages against `next dev`, using placeholder env. Run `npx playwright install chromium` once, or set `PLAYWRIGHT_CHROME=1` to use your installed Chrome. |
+
+Without a Supabase project, `/login` still renders and every other page redirects to it. Sending a link shows "Sign-in is not configured" when the URL or key is missing.
+
+## Environment variables
+
+| Name | Where | What |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Vercel + `.env.local` | `https://<ref>.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel + `.env.local` | Publishable key (`sb_publishable_…`). `NEXT_PUBLIC_SUPABASE_ANON_KEY` is accepted for older projects. Safe in the browser: RLS protects the data. |
+| `ALLOWED_EMAILS` | Vercel + `.env.local` | Comma-separated addresses that may sign in. Server-only, never in the repo. Empty means nobody. |
+| `NEXT_PUBLIC_SITE_URL` | Vercel + `.env.local` | `https://<your-app>.vercel.app` in production, `http://localhost:3000` locally. Used for magic-link redirects; required in production. |
+| `AI_MODE` | Vercel + `.env.local` | `mock` or `claude`. Display only; set the same value in `worker/.env`. |
+
+No secret key, service-role key or AI key belongs in the web app. The worker's Supabase secret key lives only in `worker/.env` on the Mac.
+
+## 1. Create the Supabase project (EU, Frankfurt)
+
+1. Sign in at supabase.com and choose **New project**. Pick your organisation, give it a name, generate a strong database password and store it in your password manager. Choose **Region: Central EU (Frankfurt)**, then **Create**. The free plan is enough to start.
+2. Go to **Project Settings > API Keys** and copy the **publishable** key, and the project URL from **Project Settings > Data API**.
+
+## 2. Apply the migrations
+
+Pick one of these:
+
+- **SQL editor.** In the dashboard, open **SQL Editor > New query**, paste each file from `web/supabase/migrations/` **in file-name order**, and run them one by one:
+  1. `20261230120000_schema.sql`
+  2. `20261230120100_rls.sql`
+  3. `20261230120200_storage.sql`
+  4. `20261230120300_ai_jobs.sql`
+- **Supabase CLI.** From `web/`, run `npx supabase login`, then `npx supabase link --project-ref <ref>` (it asks for the database password), then `npx supabase db push`.
+
+Then check the result:
+
+- **Table Editor.** The tables `projects`, `strategies`, `looks`, `content_projects`, `media_assets`, `slides`, `hooks`, `captions`, `ctas`, `ai_jobs` and `ai_workers` exist, each marked "RLS enabled".
+- **Storage.** The bucket `media` exists and is **private**.
+
+What the rules are and why: `web/supabase/README.md`.
+
+## 3. Auth settings (magic link only, one user)
+
+The safer setup is to **turn sign-ups off** and create your user yourself. The app's allowlist then works as a second lock. Turning sign-ups off also matters for another reason: the publishable key is public, and anyone could call Supabase's sign-up API directly, bypassing the app.
+
+1. **Turn sign-ups off.** Go to **Authentication > Sign In / Providers**. Turn **Allow new users to sign up** OFF. Keep **Email** enabled; magic links are part of it. Leave other providers off.
+2. **Create your user.** Go to **Authentication > Users > Add user > Create new user**. Enter your email, any long random password (you'll never use it), and tick **Auto Confirm User**. Put the same address in `ALLOWED_EMAILS`.
+3. **Set the URLs.** Go to **Authentication > URL Configuration**.
+   - **Site URL:** `https://<your-app>.vercel.app`
+   - **Redirect URLs:** `http://localhost:3000/auth/callback**` and `https://<your-app>.vercel.app/auth/callback**`. Avoid wildcards for preview deployments; a preview's links then fall back to the Site URL.
+4. **Change the email template (recommended).** Go to **Authentication > Emails > Templates > Magic Link** and replace the link with:
+
+   ```html
+   <p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email">Intra in Creator Brain / Sign in</a></p>
+   ```
+
+   This link works even when your phone opens it in a different browser or in the mail app's viewer. The default template (`{{ .ConfirmationURL }}`) also works, but only in the same browser that asked for the link.
+5. **Email delivery.** Supabase's built-in email is rate-limited (a few emails per hour) and fine for one user. For more, configure custom SMTP under **Authentication > Emails > SMTP Settings**.
+
+**Troubleshooting.** For privacy, the login form says "check your email" for every valid address. If no email arrives, check that the address is in `ALLOWED_EMAILS` and was created as a user in step 2. Then check **Authentication > Logs**.
+
+## 4. Deploy on Vercel
+
+1. In Vercel, choose **Add New > Project**, import the GitHub repository, and set **Root Directory** to `web`. The framework (Next.js) is detected. Node 24 comes from `engines` in `package.json`.
+2. In **Settings > Environment Variables**, add the five variables above for **Production** (and **Preview** if you use previews). `NEXT_PUBLIC_SITE_URL` must be the production domain.
+3. Optionally, in **Settings > Functions**, set the region to **Frankfurt (fra1)**, next to the database.
+4. Deploy. Then put the Vercel domain into Supabase's Site URL and Redirect URLs (step 3) if you haven't yet.
+5. On your phone, open the domain, sign in, and use **Share > Add to Home Screen**. The app installs with its icon (`app/manifest.ts`, `public/icons/`).
+
+## 5. Start the AI worker on the Mac
+
+See `../worker/README.md`. Start with `AI_MODE=mock`, then switch to `claude`. While the Mac is off, AI requests wait in the queue, and the app says so.
+
+## How the code is organised
+
+```
+src/
+  app/                    routes (Server Components by default)
+    (app)/                signed-in pages: Home, projects, settings, placeholders; layout = AppShell
+    login/, auth/callback magic-link sign-in
+    api/v1/               JSON API for a future native app (Bearer token or cookie session)
+    actions/              server actions: preferences, sign-out
+  components/             AppShell, tab bar, More sheet, theme and language switches, AI job status
+  server/                 server-only: env, auth (allowlist, session), repositories, validation (zod), ai, CSP
+  shared/ai/              the AI contract (zod schemas per job kind), also imported by worker/
+  i18n/                   ro (default, no diacritics) and en messages, t(), plurals with Intl.PluralRules
+  proxy.ts                CSP nonce, Supabase session refresh, route protection, allowlist
+supabase/migrations/      SQL schema, RLS, storage, AI queue
+tests/unit/, tests/e2e/   Vitest, Playwright
+```
+
+- **Data access goes through `src/server/repositories/`.** Repositories are called by Server Components, server actions and `/api/v1` route handlers alike, so a native app gets the same logic. Each repository validates input with zod and filters on the user in addition to RLS.
+- **The AI boundary is `src/server/ai/`.** Calls like `AI.strategy(…)` mirror `prototype/js/ai.js`, but each one enqueues a job. Poll its status with `GET /api/v1/ai-jobs/:id` (or the `useAiJob` hook and `AiJobStatus` component).
+- **Languages.** Romanian is the default, written without diacritics, and English is second. Add every key to both `src/i18n/messages/en.ts` and `ro.ts`; `npm test` checks that both have the same keys and placeholders, all plural forms, and no diacritics in Romanian.
+
+## Security notes
+
+- **Secrets.** No secret reaches the browser: only `NEXT_PUBLIC_*` values are bundled, and server modules import `server-only`. ESLint forbids importing `@/server` from components.
+- **Who gets in.**
+  - The proxy redirects anyone without a session to `/login`.
+  - Signed-in users whose email isn't allowlisted are signed out by the proxy and by the auth callback.
+  - Every page, action and route handler verifies the user again with Supabase Auth (`requireUser` / `requireApiUser`).
+  - RLS enforces ownership in the database.
+- **Headers.**
+  - A per-request nonce CSP (`script-src 'self' 'nonce-…' 'strict-dynamic'`, `frame-ancestors 'none'`, `object-src 'none'`, with Supabase the only other origin).
+  - `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `nosniff`, HSTS and a restrictive `Permissions-Policy`.
+- **CSRF.** Server actions check the Origin header (Next.js). Cookie-authenticated `/api/v1` writes require a same-site Origin.
+- **Redirects.** `?next=` only accepts same-site paths.
+
+**Residual risks:**
+
+- Whether an address is allowlisted could be inferred from timing or from rate-limit errors.
+- Prefetch requests skip the proxy, but pages still check the user themselves.
+- Development mode relaxes the CSP (`unsafe-eval`, inline styles) for React tooling.
+- The worker's Supabase secret key is powerful; see `worker/README.md`.

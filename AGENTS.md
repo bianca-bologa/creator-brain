@@ -1,6 +1,10 @@
 # Notes for coding agents
 
-Creator Brain is a **clickable prototype** of the product in `prd.md`, built to iterate fast on flows and screens before the real implementation. `spec.md` lists its screens (S-xx), flows (F-xx) and requirements (R-xx). `README.md` says what works and what is simulated.
+Creator Brain has three parts:
+
+- `prototype/`: a **clickable prototype** of the product in `prd.md`, built to iterate fast on flows and screens. `spec.md` lists its screens (S-xx), flows (F-xx) and requirements (R-xx). Everything below until "The real app" is about the prototype.
+- `web/`: the **real app** (Next.js 16, TypeScript strict, Supabase, Vercel). See "The real app" at the end and `web/README.md`.
+- `worker/`: the **AI worker** on the always-on Mac (Node + TypeScript, `claude -p`). See `worker/README.md`.
 
 ## Run
 
@@ -40,3 +44,14 @@ A post style is called a **Look** in the UI. In code it is still `designSystems`
 - Keep it dependency-free and offline.
 - Sample data is fictional ("Ilinca Pavel" in Romanian, "Maya Lind" in English); do not add real personal data.
 - Check light and dark themes, both languages, and a 390 px wide screen after UI changes (Romanian strings run longer).
+
+## The real app (`web/`) and the worker (`worker/`)
+
+- Run: `cd web && npm ci && npm run dev`. Checks: `npm run lint && npm run typecheck && npm test && npm run build` (the build needs no credentials). Worker: `cd worker && npm ci && npm test && npm run typecheck`.
+- Design: port the prototype's design tokens and screens; `web/src/app/globals.css` is ported from `prototype/styles.css`.
+- Data access only through `web/src/server/repositories/` (zod validation, explicit `user_id` filter on top of RLS), used by Server Components, server actions and `/api/v1` route handlers alike, so a native app can reuse them.
+- Schema changes are new files in `web/supabase/migrations/` (timestamped, safe to re-run), with RLS for every table, matching types in `web/src/types/db.ts`, and tests in `web/tests/unit/db/`. Never apply migrations to the hosted project yourself.
+- AI: the app never calls a model. It enqueues `ai_jobs` through `web/src/server/ai/`; the worker runs them. Input and result shapes live in `web/src/shared/ai/schemas.ts` and are validated on both sides. That module must stay free of path aliases and Node/browser APIs (the worker imports it with plain Node).
+- i18n: add every key to `web/src/i18n/messages/en.ts` and `ro.ts`; Romanian has no diacritics (tests enforce it).
+- Secrets: only `NEXT_PUBLIC_*` reaches the browser; no service-role or AI key in `web/`. The worker's Supabase secret key lives only in `worker/.env`. Never log user content.
+- Don't run the real `claude -p` in tests: mock the spawn, or use `AI_MODE=mock`.

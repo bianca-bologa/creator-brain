@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Creator Brain worker as a per-user LaunchAgent: starts at login, restarts if it crashes.
+  TEMPLATE: replace __NODE__, __REPO__, __PATH__ and __HOME__ (see worker/README.md), then copy to
+  ~/Library/LaunchAgents/com.creatorbrain.worker.plist. It runs as you, so `claude` uses your signed-in subscription.
+  Secrets stay in worker/.env (read by the worker); do not put them in this file.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.creatorbrain.worker</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__REPO__/worker/src/main.ts</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__/worker</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- Must include the folders of node and claude (for example /opt/homebrew/bin and ~/.local/bin). -->
+    <key>PATH</key>
+    <string>__PATH__</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- Restart after a crash or a non-zero exit, not after a clean stop. -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <!-- Longer than SHUTDOWN_GRACE_MS so running jobs can finish or be requeued before launchd kills the process. -->
+  <key>ExitTimeOut</key>
+  <integer>40</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/creator-brain-worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/creator-brain-worker.log</string>
+</dict>
+</plist>

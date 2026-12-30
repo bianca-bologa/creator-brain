@@ -1,0 +1,128 @@
+/* English. Keys are grouped by screen and keep the prototype's names (prototype/js/i18n/en.js) so the rest can be
+   ported as screens are built. A value is a string with {param}s or a plural object chosen by params.n
+   ({ one, other } in English; { one, few, other } in Romanian). Add every key to ro.ts too; tests check both. */
+import type { Dictionary } from '../types';
+
+export const en = {
+  /* ---------- Language, theme, shell ---------- */
+  'lang.label': 'Language',
+  'theme.label': 'Theme',
+  'theme.system': 'System',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'theme.title': '{name} theme',
+  'theme.cycle': 'Theme: {current}. Switch to {next}',
+  'nav.g.workspace': 'Workspace',
+  'nav.g.create': 'Create',
+  'nav.dashboard': 'Dashboard',
+  'nav.projects': 'My projects',
+  'nav.studio': 'Content Studio',
+  'nav.brand': 'Brand identity',
+  'nav.strategy': 'Creator strategy',
+  'nav.settings': 'Settings',
+  'tab.home': 'Home',
+  'tab.studio': 'Studio',
+  'tab.create': 'Create',
+  'tab.looks': 'Looks',
+  'tab.more': 'More',
+  'shell.newProjectOption': '+ New project…',
+  'shell.logoLabel': 'Creator Brain, dashboard',
+  'shell.currentProject': 'Current project',
+  'shell.noProject': 'No project yet',
+  'shell.main': 'Main',
+  'shell.morePages': 'More pages',
+  'shell.mock': 'Mock AI mode',
+  'shell.mockTitle': 'AI responses are mock results from the worker. No language model is used.',
+  'shell.signOut': 'Sign out',
+  'notfound.title': 'Not found',
+  'notfound.h1': 'Page not found',
+  'notfound.back': 'Back to the dashboard',
+
+  /* ---------- Common ---------- */
+  'common.optional': 'optional',
+  'common.createContent': 'Create new content',
+  'common.close': 'Close',
+  'common.cancel': 'Cancel',
+  'common.retry': 'Try again',
+  'common.errorTitle': 'Something went wrong.',
+  'common.followers': { one: '{n} follower', other: '{n} followers' },
+  'common.followersUnknown': 'followers not set',
+
+  /* ---------- Login ---------- */
+  'login.title': 'Sign in',
+  'login.h1': 'Sign in to Creator Brain',
+  'login.lede': 'We email you a sign-in link. No password needed.',
+  'login.email': 'Email address',
+  'login.placeholder': 'name@example.com',
+  'login.submit': 'Email me a sign-in link',
+  'login.sending': 'Sending…',
+  'login.sentTitle': 'Check your email',
+  'login.sentText': 'If this address has access, a sign-in link is on its way to {email}. Open it on this device. The link works once and expires after an hour.',
+  'login.again': 'Use another address',
+  'login.invite': 'Access is by invitation only.',
+  'login.err.email': 'Enter a valid email address, for example name@example.com.',
+  'login.err.rate': 'Too many links were requested. Wait a few minutes, then try again.',
+  'login.err.generic': 'We could not send the link right now. Try again in a minute.',
+  'login.err.link': 'This sign-in link is invalid or has expired. Ask for a new one.',
+  'login.err.notAllowed': 'This account does not have access to Creator Brain.',
+  'login.err.config': 'Sign-in is not configured on this server yet.',
+  'login.signedOut': 'You are signed out.',
+
+  /* ---------- Dashboard and projects ---------- */
+  'dash.title': 'Dashboard',
+  'dash.yourProjects': 'Your projects',
+  'dash.emptyTitle': 'Create your first project',
+  'dash.emptyText': 'A project is one account or brand, such as your Instagram. It keeps its own strategy, looks and content.',
+  'dash.start': 'Create your first project',
+  'dash.lede': 'Pick up where you left off.',
+  'dash.updated': 'Updated {date}',
+  'dash.setupIncomplete': 'Setup not finished',
+  'projects.lede': 'Each project is one account or brand, with its own strategy, identity and content.',
+  'projects.new': 'New project',
+  'projects.newLede': 'Start with the basics. You can complete the profile, audience and goals next.',
+  'projects.name': 'Project name',
+  'projects.nameHint': 'For example "My Instagram" or the account handle.',
+  'projects.creator': 'Creator or brand name',
+  'projects.platform': 'Platform',
+  'projects.create': 'Create project',
+  'projects.creating': 'Creating…',
+  'projects.err.name': 'Give the project a name (up to 120 characters).',
+  'projects.err.generic': 'The project could not be saved. Try again.',
+  'platform.instagram': 'Instagram',
+  'platform.tiktok': 'TikTok',
+  'platform.youtube': 'YouTube',
+  'platform.facebook': 'Facebook',
+  'platform.linkedin': 'LinkedIn',
+
+  /* ---------- Placeholder screens (built in later steps) ---------- */
+  'soon.title': 'Coming next',
+  'soon.text': 'This part of Creator Brain is being built. Your projects and settings already work.',
+
+  /* ---------- Settings ---------- */
+  'settings.appLang': 'App language',
+  'settings.langHint': 'The app and everything the AI writes for you (strategy, hooks, slide text, captions, hashtags) follow this language. Content you already created stays in the language it was written in.',
+  'settings.appearance': 'Appearance',
+  'settings.account': 'Account',
+  'settings.signedInAs': 'Signed in as {email}',
+  'settings.ai': 'AI',
+  'settings.aiMock': 'Mock AI mode. The worker returns clearly labelled sample results, so you can test every flow without using the Claude subscription.',
+  'settings.aiClaude': 'AI runs on your always-on computer through your Claude subscription. Jobs wait in a queue while that computer is off.',
+  'settings.workerOnline': 'AI computer online (last seen {ago})',
+  'settings.workerOffline': 'AI computer offline. Jobs will wait until it is back.',
+  'settings.workerNever': 'The AI computer has not connected yet.',
+
+  /* ---------- AI jobs ---------- */
+  'job.queued': 'Waiting for the AI computer…',
+  'job.queuedOffline': 'Your AI computer seems to be off. This job is saved and will run as soon as it is back.',
+  'job.running': 'The AI is working on it…',
+  'job.done': 'Ready',
+  'job.error': 'The AI could not finish this. {reason}',
+  'job.mock': 'Mock result',
+
+  /* ---------- Time ---------- */
+  'time.justNow': 'just now',
+  'time.minutes': { one: '{n} minute ago', other: '{n} minutes ago' },
+  'time.hours': { one: '{n} hour ago', other: '{n} hours ago' },
+} as const satisfies Dictionary;
+
+export type MessageKey = keyof typeof en;

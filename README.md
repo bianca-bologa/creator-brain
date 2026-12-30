@@ -1,4 +1,14 @@
-# Creator Brain — clickable prototype
+# Creator Brain
+
+The product is described in `prd.md`; screens and flows are in `spec.md`. The repository has three parts:
+
+| Folder | What | Docs |
+| --- | --- | --- |
+| `prototype/` | Clickable, dependency-free prototype: the design sandbox (also on GitHub Pages). | below |
+| `web/` | The real app: Next.js + Supabase (EU) on Vercel, mobile-web first. Being built in steps; step 1 has sign-in, the shell, the database with RLS and the AI job queue. | `web/README.md` |
+| `worker/` | Runs AI jobs on the always-on Mac with the `claude` CLI and the Claude subscription. Outbound connections only. | `worker/README.md` |
+
+## Prototype (`prototype/`)
 
 A working prototype of the PRD (`prd.md`) for fast iteration before the real build. The screen and requirement map is in `spec.md`.
 
