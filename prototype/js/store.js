@@ -4,14 +4,15 @@
 
 const Store = (() => {
   const KEY = 'creatorBrain.v1';
-  const fresh = () => ({ projects: [], activeId: null, settings: { latency: true, simulateError: false }, ideaSeed: 0 });
+  const fresh = () => ({ projects: [], activeId: null, settings: { latency: true, simulateError: false, lang: I18n.DEFAULT }, ideaSeed: 0 });
 
   let state;
   try { state = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { state = fresh(); }
   state.settings = Object.assign(fresh().settings, state.settings || {});
+  I18n.init(state.settings.lang); // Romanian unless the person picked another language; stored with the other settings.
 
   function saveNow() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { U.toast('Could not save: browser storage is full.', 'error'); }
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { U.toast(L('store.full'), 'error'); }
   }
   const save = U.debounce(saveNow, 250);
   window.addEventListener('beforeunload', saveNow);
@@ -22,7 +23,7 @@ const Store = (() => {
   function newProject() {
     return {
       id: U.uid('prj'), created: new Date().toISOString(), onboarded: false,
-      info: { name: '', creator: '', platform: 'Instagram', url: '', followers: '', country: '', language: 'English', status: 'new', handle: '' },
+      info: { name: '', creator: '', platform: 'Instagram', url: '', followers: '', country: '', language: I18n.name, status: 'new', handle: '' },
       profile: {}, audience: {}, objectives: {}, extra: '', followups: [],
       strategy: { draft: null, versions: [], approvedVersion: null },
       designSystems: [], defaultDs: null,
@@ -30,7 +31,8 @@ const Store = (() => {
     };
   }
 
-  function reset() { state = fresh(); saveNow(); return Media.clear(); }
+  /* Deleting all data keeps the chosen language and theme: they are preferences of this browser, not project data. */
+  function reset() { const { lang, theme } = state.settings; state = fresh(); Object.assign(state.settings, { lang, theme }); saveNow(); return Media.clear(); }
 
   return {
     get state() { return state; },

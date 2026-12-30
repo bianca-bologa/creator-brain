@@ -7,25 +7,31 @@ const Data = (() => {
      Others are fonts that ship with macOS, referenced by name with a bundled fallback. Fonts the device lacks are hidden. */
   const FB = { serif: '"Fraunces", Georgia, serif', sans: '"Inter", "Helvetica Neue", Arial, sans-serif', round: '"Plus Jakarta Sans", "Inter", sans-serif', mono: '"Courier New", monospace', hand: '"Fraunces", cursive' };
   const fnt = (name, cat, fb, bundled = false) => ({ name, cat, bundled, value: `"${name}", ${fb}` });
-  const FONT_CATS = ['Serif', 'Display serif', 'Sans', 'Condensed & heavy', 'Rounded & friendly', 'Slab & retro', 'Typewriter & mono', 'Handwritten & script'];
+  /* Category ids; labels come from the dictionary (fontcat.<id>). */
+  const FONT_CATS = ['serif', 'display', 'sans', 'condensed', 'rounded', 'slab', 'mono', 'hand'];
+  /* Every font here must draw Romanian ă â î ș ț (comma below). Didot, Copperplate, Gill Sans, Optima, Herculanum,
+     Arial Rounded MT Bold and Chalkduster were removed: on macOS they lack ș/ț or ă, so posts would mix in a fallback font. */
   const FONTS = [
-    fnt('Fraunces', 'Serif', 'Georgia, serif', true), fnt('New York', 'Serif', FB.serif), fnt('Iowan Old Style', 'Serif', FB.serif), fnt('Charter', 'Serif', FB.serif),
-    fnt('Hoefler Text', 'Serif', FB.serif), fnt('Baskerville', 'Serif', FB.serif), fnt('Big Caslon', 'Serif', FB.serif), fnt('Cochin', 'Serif', FB.serif), fnt('Palatino', 'Serif', FB.serif), fnt('Athelas', 'Serif', FB.serif), fnt('Georgia', 'Serif', FB.serif),
-    fnt('Didot', 'Display serif', FB.serif), fnt('Bodoni 72', 'Display serif', FB.serif), fnt('Copperplate', 'Display serif', FB.serif), fnt('Trattatello', 'Display serif', FB.serif),
-    fnt('Inter', 'Sans', 'Arial, sans-serif', true), fnt('Avenir Next', 'Sans', FB.sans), fnt('Helvetica Neue', 'Sans', FB.sans), fnt('Futura', 'Sans', FB.sans), fnt('Gill Sans', 'Sans', FB.sans),
-    fnt('Optima', 'Sans', FB.sans), fnt('Seravek', 'Sans', FB.sans), fnt('PT Sans', 'Sans', FB.sans), fnt('Trebuchet MS', 'Sans', FB.sans), fnt('Verdana', 'Sans', FB.sans),
-    fnt('DIN Condensed', 'Condensed & heavy', FB.sans), fnt('DIN Alternate', 'Condensed & heavy', FB.sans), fnt('Avenir Next Condensed', 'Condensed & heavy', FB.sans), fnt('Impact', 'Condensed & heavy', FB.sans), fnt('Arial Black', 'Condensed & heavy', FB.sans), fnt('Phosphate', 'Condensed & heavy', FB.sans), fnt('Arial Narrow', 'Condensed & heavy', FB.sans),
-    fnt('Plus Jakarta Sans', 'Rounded & friendly', 'Inter, sans-serif', true), fnt('Arial Rounded MT Bold', 'Rounded & friendly', FB.round), fnt('Chalkboard SE', 'Rounded & friendly', FB.round),
-    fnt('Rockwell', 'Slab & retro', FB.serif), fnt('Superclarendon', 'Slab & retro', FB.serif), fnt('Herculanum', 'Slab & retro', FB.serif), fnt('Luminari', 'Slab & retro', FB.serif),
-    fnt('American Typewriter', 'Typewriter & mono', FB.mono), fnt('Courier New', 'Typewriter & mono', 'monospace'), fnt('PT Mono', 'Typewriter & mono', FB.mono), fnt('Menlo', 'Typewriter & mono', FB.mono),
-    fnt('SignPainter', 'Handwritten & script', FB.hand), fnt('Bradley Hand', 'Handwritten & script', FB.hand), fnt('Noteworthy', 'Handwritten & script', FB.hand), fnt('Marker Felt', 'Handwritten & script', FB.hand),
-    fnt('Chalkduster', 'Handwritten & script', FB.hand), fnt('Snell Roundhand', 'Handwritten & script', FB.hand), fnt('Savoye LET', 'Handwritten & script', FB.hand), fnt('Apple Chancery', 'Handwritten & script', FB.hand), fnt('Zapfino', 'Handwritten & script', FB.hand), fnt('Brush Script MT', 'Handwritten & script', FB.hand),
+    fnt('Fraunces', 'serif', 'Georgia, serif', true), fnt('New York', 'serif', FB.serif), fnt('Iowan Old Style', 'serif', FB.serif), fnt('Charter', 'serif', FB.serif),
+    fnt('Hoefler Text', 'serif', FB.serif), fnt('Baskerville', 'serif', FB.serif), fnt('Big Caslon', 'serif', FB.serif), fnt('Cochin', 'serif', FB.serif), fnt('Palatino', 'serif', FB.serif), fnt('Athelas', 'serif', FB.serif), fnt('Georgia', 'serif', FB.serif),
+    fnt('Bodoni 72', 'display', FB.serif), fnt('Trattatello', 'display', FB.serif),
+    fnt('Inter', 'sans', 'Arial, sans-serif', true), fnt('Avenir Next', 'sans', FB.sans), fnt('Helvetica Neue', 'sans', FB.sans), fnt('Futura', 'sans', FB.sans),
+    fnt('Seravek', 'sans', FB.sans), fnt('PT Sans', 'sans', FB.sans), fnt('Trebuchet MS', 'sans', FB.sans), fnt('Verdana', 'sans', FB.sans),
+    fnt('DIN Condensed', 'condensed', FB.sans), fnt('DIN Alternate', 'condensed', FB.sans), fnt('Avenir Next Condensed', 'condensed', FB.sans), fnt('Impact', 'condensed', FB.sans), fnt('Arial Black', 'condensed', FB.sans), fnt('Phosphate', 'condensed', FB.sans), fnt('Arial Narrow', 'condensed', FB.sans),
+    fnt('Plus Jakarta Sans', 'rounded', 'Inter, sans-serif', true), fnt('Chalkboard SE', 'rounded', FB.round),
+    fnt('Rockwell', 'slab', FB.serif), fnt('Superclarendon', 'slab', FB.serif), fnt('Luminari', 'slab', FB.serif),
+    fnt('American Typewriter', 'mono', FB.mono), fnt('Courier New', 'mono', 'monospace'), fnt('PT Mono', 'mono', FB.mono), fnt('Menlo', 'mono', FB.mono),
+    fnt('SignPainter', 'hand', FB.hand), fnt('Bradley Hand', 'hand', FB.hand), fnt('Noteworthy', 'hand', FB.hand), fnt('Marker Felt', 'hand', FB.hand),
+    fnt('Snell Roundhand', 'hand', FB.hand), fnt('Savoye LET', 'hand', FB.hand), fnt('Apple Chancery', 'hand', FB.hand), fnt('Zapfino', 'hand', FB.hand), fnt('Brush Script MT', 'hand', FB.hand),
   ];
+  const fontCatLabel = (id) => L('fontcat.' + id);
   const fontByValue = (v) => FONTS.find((f) => f.value === v);
-  const fontLabel = (v) => (fontByValue(v) || { name: String(v || '').split(',')[0].replace(/"/g, '') || 'Custom' }).name;
+  const fontLabel = (v) => (fontByValue(v) || { name: String(v || '').split(',')[0].replace(/"/g, '') || L('font.custom') }).name;
   const F = (name) => FONTS.find((f) => f.name === name).value;
 
-  /* Availability: compare text width against two generic fallbacks. Bundled fonts are always available. */
+  /* Availability: compare text width against two generic fallbacks. Bundled fonts are always available.
+     A device font must also draw the Romanian letters itself: if "ȘșȚțĂă" measures differently with a monospace and a
+     serif fallback, at least one of them came from the fallback, so the font is hidden. */
   const availCache = {};
   function fontAvailable(f) {
     if (f.bundled) return true;
@@ -33,25 +39,28 @@ const Data = (() => {
     const c = document.createElement('canvas').getContext('2d');
     const t = 'AaBbGgQq 0123 WwMm@';
     const ok = ['monospace', 'serif'].some((g) => { c.font = `48px ${g}`; const a = c.measureText(t).width; c.font = `48px "${f.name}", ${g}`; return c.measureText(t).width !== a; });
-    return (availCache[f.name] = ok);
+    const ro = ok && ['Ș', 'ș', 'Ț', 'ț', 'Ă', 'ă'].every((ch) => { const w = ['monospace', 'serif'].map((g) => { c.font = `48px "${f.name}", ${g}`; return c.measureText(ch).width; }); return w[0] === w[1]; });
+    return (availCache[f.name] = ok && ro);
   }
   const availableFonts = () => FONTS.filter(fontAvailable);
 
+  /* label/desc are getters so they follow the app language. */
+  const named = (o, prefix, fields = ['label']) => { fields.forEach((f) => Object.defineProperty(o, f, { get: () => L(`${prefix}.${o.id}.${f}`), enumerable: true })); return o; };
   const FORMATS = [
-    { id: 'ig-post', label: 'Instagram post', desc: 'Single image', w: 1080, h: 1350, video: false },
-    { id: 'ig-carousel', label: 'Instagram carousel', desc: 'Up to 10 slides', w: 1080, h: 1350, video: false },
-    { id: 'ig-story', label: 'Instagram Story', desc: 'Vertical, 9:16', w: 1080, h: 1920, video: false },
-    { id: 'ig-reel', label: 'Instagram Reel', desc: 'Video export later', w: 1080, h: 1920, video: true },
-    { id: 'tiktok', label: 'TikTok video', desc: 'Video export later', w: 1080, h: 1920, video: true },
-    { id: 'yt-short', label: 'YouTube Short', desc: 'Video export later', w: 1080, h: 1920, video: true },
-  ];
+    { id: 'ig-post', w: 1080, h: 1350, video: false },
+    { id: 'ig-carousel', w: 1080, h: 1350, video: false },
+    { id: 'ig-story', w: 1080, h: 1920, video: false },
+    { id: 'ig-reel', w: 1080, h: 1920, video: true },
+    { id: 'tiktok', w: 1080, h: 1920, video: true },
+    { id: 'yt-short', w: 1080, h: 1920, video: true },
+  ].map((f) => named(f, 'format', ['label', 'desc']));
   const format = (id) => FORMATS.find((f) => f.id === id) || FORMATS[1];
 
   const EXPORT_SIZES = [
-    { id: '1080x1350', label: 'Portrait 4:5 · 1080 × 1350', w: 1080, h: 1350 },
-    { id: '1080x1080', label: 'Square 1:1 · 1080 × 1080', w: 1080, h: 1080 },
-    { id: '1080x1920', label: 'Story / Reel 9:16 · 1080 × 1920', w: 1080, h: 1920 },
-  ];
+    { id: '1080x1350', w: 1080, h: 1350 },
+    { id: '1080x1080', w: 1080, h: 1080 },
+    { id: '1080x1920', w: 1080, h: 1920 },
+  ].map((x) => named(x, 'size'));
 
   const DEFAULT_DS = {
     fontPrimary: F('Fraunces'), fontSecondary: F('Inter'),
@@ -62,13 +71,15 @@ const Data = (() => {
     shadow: 0.3, position: 'bottom', align: 'left', margin: 84, gap: 22, border: false, legibility: true,
   };
 
-  /* ---------- Building blocks of a look ---------- */
-  const P = (id, name, head, body, s = {}) => ({ id, name, head, body, style: Object.assign({ fontPrimary: F(head), fontSecondary: F(body), headWeight: 600, headStyle: 'normal', bodyWeight: 400, uppercase: false, letterSpacing: 0, lineHeight: 1.08, headSize: 84 }, s) });
+  /* ---------- Building blocks of a look ----------
+     The English names in the calls below are only reading aids for this file; the UI shows the dictionary entry
+     (pairing.<id>.name, palette.<id>.name, treatment.<id>.name/desc, template.<id>.name/desc). */
+  const P = (id, name, head, body, s = {}) => named({ id, head, body, style: Object.assign({ fontPrimary: F(head), fontSecondary: F(body), headWeight: 600, headStyle: 'normal', bodyWeight: 400, uppercase: false, letterSpacing: 0, lineHeight: 1.08, headSize: 84 }, s) }, 'pairing', ['name']);
   const PAIRINGS = [
     P('editorial', 'Editorial', 'Fraunces', 'Inter', { headWeight: 500 }),
     P('editorial-italic', 'Editorial italic', 'Fraunces', 'Inter', { headWeight: 400, headStyle: 'italic', headSize: 90 }),
-    P('fashion', 'Fashion', 'Didot', 'Avenir Next', { headWeight: 400, uppercase: true, letterSpacing: 3, headSize: 96 }),
-    P('classic', 'Classic book', 'Baskerville', 'Gill Sans', { headWeight: 400, headSize: 82 }),
+    P('fashion', 'Fashion', 'Bodoni 72', 'Avenir Next', { headWeight: 400, uppercase: true, letterSpacing: 3, headSize: 96 }),
+    P('classic', 'Classic book', 'Baskerville', 'Seravek', { headWeight: 400, headSize: 82 }),
     P('modern', 'Modern clean', 'Inter', 'Inter', { headWeight: 700, lineHeight: 1.04, headSize: 78, letterSpacing: -1 }),
     P('friendly', 'Friendly', 'Plus Jakarta Sans', 'Plus Jakarta Sans', { headWeight: 800, bodyWeight: 500, headSize: 80 }),
     P('headline', 'Headline', 'DIN Condensed', 'Inter', { headWeight: 700, uppercase: true, lineHeight: 0.95, headSize: 132, bodyWeight: 500 }),
@@ -77,13 +88,13 @@ const Data = (() => {
     P('signature', 'Signature', 'SignPainter', 'Futura', { headWeight: 400, headSize: 120, lineHeight: 1, bodyWeight: 500 }),
     P('diary', 'Diary', 'American Typewriter', 'American Typewriter', { headWeight: 400, headSize: 58, lineHeight: 1.2 }),
     P('note', 'Handwritten note', 'Bradley Hand', 'Avenir Next', { headWeight: 700, headSize: 84, lineHeight: 1.1 }),
-    P('luxe', 'Luxe', 'Bodoni 72', 'Optima', { headWeight: 400, headStyle: 'italic', headSize: 92 }),
-    P('retro', 'Retro slab', 'Rockwell', 'Gill Sans', { headWeight: 700, headSize: 80 }),
+    P('luxe', 'Luxe', 'Bodoni 72', 'Avenir Next', { headWeight: 400, headStyle: 'italic', headSize: 92 }),
+    P('retro', 'Retro slab', 'Rockwell', 'Avenir Next', { headWeight: 700, headSize: 80 }),
     P('sport', 'Sport condensed', 'Avenir Next Condensed', 'Avenir Next Condensed', { headWeight: 800, headStyle: 'italic', uppercase: true, lineHeight: 0.98, headSize: 104, bodyWeight: 600 }),
     P('fresh', 'Fresh serif', 'Iowan Old Style', 'Seravek', { headWeight: 600, headSize: 82 }),
     P('subtitle', 'Subtitle', 'Avenir Next', 'Avenir Next', { headWeight: 500, uppercase: true, letterSpacing: 6, headSize: 56, lineHeight: 1.25 }),
   ];
-  const C = (id, name, t, s2, a, bg, hl, hlt) => ({ id, name, style: { colorText: t, colorSecondary: s2, colorAccent: a, bgColor: bg, highlightColor: hl, highlightTextColor: hlt } });
+  const C = (id, name, t, s2, a, bg, hl, hlt) => named({ id, style: { colorText: t, colorSecondary: s2, colorAccent: a, bgColor: bg, highlightColor: hl, highlightTextColor: hlt } }, 'palette', ['name']);
   const PALETTES = [
     C('white', 'Clean white', '#ffffff', '#f2efea', '#ffffff', '#111111', '#f5d76e', '#111111'),
     C('ink', 'Ink on paper', '#1d1b19', '#3a3631', '#1d1b19', '#fbf8f2', '#f3c9b5', '#1d1b19'),
@@ -100,7 +111,7 @@ const Data = (() => {
     C('mono', 'Monochrome', '#111111', '#333333', '#111111', '#ffffff', '#111111', '#ffffff'),
     C('electric', 'Electric', '#ffffff', '#dfe3ff', '#4d5bff', '#1b1f5e', '#ffd23f', '#1b1f5e'),
   ];
-  const X = (id, name, desc, s) => ({ id, name, desc, style: Object.assign({ textBg: 'none', highlightStyle: 'underline', border: false, shadow: 0, radius: 16, padding: 36, bgOpacity: 0.55 }, s) });
+  const X = (id, name, desc, s) => named({ id, style: Object.assign({ textBg: 'none', highlightStyle: 'underline', border: false, shadow: 0, radius: 16, padding: 36, bgOpacity: 0.55 }, s) }, 'treatment', ['name', 'desc']);
   const TREATMENTS = [
     X('clean', 'Clean', 'Text straight on the photo, soft shadow', { shadow: 0.3 }),
     X('marker', 'Marker', 'Highlighted words like a marker pen', { highlightStyle: 'marker', shadow: 0.35 }),
@@ -120,7 +131,7 @@ const Data = (() => {
   }
 
   /* Starter looks: curated combinations of the blocks above. */
-  const T = (id, name, desc, pid, cid, tid, layout) => ({ id, name, desc, parts: { pairing: pid, palette: cid, treatment: tid }, style: compose(pid, cid, tid, layout) });
+  const T = (id, name, desc, pid, cid, tid, layout) => named({ id, parts: { pairing: pid, palette: cid, treatment: tid }, style: compose(pid, cid, tid, layout) }, 'template', ['name', 'desc']);
   const TEMPLATES = [
     T('minimal-editorial', 'Minimalist editorial', 'Quiet serif hook, lots of air, underlined key words.', 'editorial', 'white', 'clean', {}),
     T('bold-typography', 'Bold typography', 'Huge condensed caps with a yellow marker.', 'headline', 'white', 'marker', { position: 'center', align: 'center' }),
@@ -139,13 +150,9 @@ const Data = (() => {
   ];
   const template = (id) => TEMPLATES.find((t) => t.id === id);
 
-  const STRATEGY_SECTIONS = [
-    ['positioning', 'Creator positioning'], ['uvp', 'Unique value proposition'], ['audience', 'Target audience profile'],
-    ['personas', 'Audience personas'], ['pillars', 'Content pillars'], ['formats', 'Recommended content formats'],
-    ['frequency', 'Publishing frequency'], ['community', 'Community-building strategy'], ['growth', 'Follower growth strategy'],
-    ['partnerships', 'Brand partnership strategy'], ['monetisation', 'Monetisation roadmap'], ['tone', 'Tone of voice'],
-    ['series', 'Recurring themes and series'], ['experiments', 'Content experiments'],
-  ];
+  /* [id, title] pairs; titles follow the app language. */
+  const STRATEGY_IDS = ['positioning', 'uvp', 'audience', 'personas', 'pillars', 'formats', 'frequency', 'community', 'growth', 'partnerships', 'monetisation', 'tone', 'series', 'experiments'];
+  const strategySections = () => STRATEGY_IDS.map((k) => [k, L('strategy.sec.' + k)]);
 
   /* ---------- Procedural sample photos (no network, no real people) ---------- */
   function scene(kind, w = 1080, h = 1350) {
@@ -193,9 +200,9 @@ const Data = (() => {
   function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
   function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-  const SAMPLE_SET = [
-    ['alarm', '01-alarm-5-45.jpg'], ['pool', '02-empty-pool.jpg'], ['water', '03-first-length.jpg'], ['towel', '04-towel-and-coffee.jpg'], ['sunrise', '05-walk-home.jpg'],
-  ];
+  const SAMPLE_KINDS = ['alarm', 'pool', 'water', 'towel', 'sunrise'];
+  /* [scene, file name]; file names are localized (sample.file.<scene>). */
+  const sampleSet = () => SAMPLE_KINDS.map((k, i) => [k, `0${i + 1}-${L('sample.file.' + k)}.jpg`]);
   const sceneCache = {};
   function sceneImage(kind) {
     if (!sceneCache[kind]) {
@@ -205,46 +212,13 @@ const Data = (() => {
   }
   const sceneBlob = (kind) => new Promise((res) => scene(kind).toBlob(res, 'image/jpeg', 0.9));
 
-  const SAMPLE_STORY = {
-    story: "These pictures were taken this morning at 6 AM at the swimming pool. I had absolutely no motivation to wake up and go swimming, but I did it anyway. Now I feel good about myself because I managed to do something for myself before the day even started. I want to communicate that motivation doesn't always come before action. Sometimes you just need to show up.",
-    happened: 'Alarm at 5:45, almost turned it off. Pool was nearly empty. Swam 1.5 km, coffee after, walked home at sunrise before the kids woke up.',
-    emotion: 'Quiet pride, a bit of humour about how hard getting up was',
-    message: "Motivation doesn't always come before action. Sometimes you just need to show up.",
-    reaction: 'Other moms recognise themselves and share their own "showed up anyway" moments',
-    particular: '', instructions: 'Keep it real, no preachy fitness talk.',
+  /* The sample story and the demo creator live in the dictionaries (demo.story, demo.creator), so each language has its own
+     fictional creator writing natively in it. Everything in them is invented. */
+  return {
+    FONTS, FONT_CATS, fontCatLabel, fontLabel, fontByValue, fontAvailable, availableFonts, PAIRINGS, PALETTES, TREATMENTS, pairing, palette, treatment, compose, FORMATS, format, EXPORT_SIZES, DEFAULT_DS, TEMPLATES, template, scene, sceneImage, sceneBlob,
+    get STRATEGY_SECTIONS() { return strategySections(); },
+    get SAMPLE_SET() { return sampleSet(); },
+    get SAMPLE_STORY() { return I18n.val('demo.story'); },
+    get DEMO() { return I18n.val('demo.creator'); },
   };
-
-  /* Fictional demo creator: everything here is invented. */
-  const DEMO = {
-    info: { name: 'Maya Lind – Instagram', creator: 'Maya Lind', handle: 'maya.moves.mom', platform: 'Instagram', url: 'instagram.com/maya.moves.mom', followers: 690, country: 'Romania', language: 'English', status: 'growing' },
-    profile: {
-      enjoy: 'I enjoy running, cycling, swimming, travelling with my kids, doing funny things with my children, sharing the reality of motherhood, talking about everyday responsibilities as a mom, sharing my fitness journey, and encouraging other women to prioritize themselves.',
-      different: "I'm not a fitness influencer with a perfect routine. I train between school runs, with two kids under 8, and I show the messy version.",
-      topics: 'Training with little time, mom guilt, family trips on a budget, races I almost skipped, funny things my kids say',
-      camera: 'Me training, my face, our trips. My kids from behind or far away, never close-up faces.',
-      refuse: 'Diet culture, before/after body shots, anything that shames other moms, my kids crying.',
-      values: 'Honesty, showing up, family first but not family only, kindness to yourself',
-      personality: 'Warm, self-ironic, a bit chaotic, stubborn in a good way',
-      style: 'Talks like a friend over coffee. Short sentences. Jokes about herself, never about others.',
-    },
-    audience: {
-      ideal: 'Women and moms 28–42 who used to be active and want to feel like themselves again',
-      age: '28–42', gender: 'Mostly women', location: 'Romania and Europe, English-speaking',
-      interests: 'Running, home workouts, family travel, parenting without perfection',
-      problems: 'No time for themselves, guilt when they do take time, comparing themselves to fitness influencers, low energy',
-      aspirations: 'Feel strong, have an hour that is theirs, be an example for their kids',
-      follow: 'Honest, funny posts that make them feel less alone, and small wins they can copy',
-      community: 'A group of women who cheer each other on for showing up, not for being perfect',
-    },
-    objectives: {
-      followerTarget: 50000, followerDate: '2028-12-31', incomeTarget: 8000, incomeDate: '2028-12-31',
-      monetisation: 'Sponsored posts and long-term ambassador deals, later a small training plan for moms',
-      partners: 'MyProtein, Nike, travel agencies, kids\u2019 playgrounds, family-oriented brands',
-      industries: 'Sportswear, nutrition, family travel, kids activities',
-      other: 'Build a personal brand that generates income through Instagram within two years.',
-    },
-    extra: 'I post mostly in the early morning or late evening. My husband sometimes films. I can do 3–4 posts a week realistically.',
-  };
-
-  return { FONTS, FONT_CATS, fontLabel, fontByValue, fontAvailable, availableFonts, PAIRINGS, PALETTES, TREATMENTS, pairing, palette, treatment, compose, FORMATS, format, EXPORT_SIZES, DEFAULT_DS, TEMPLATES, template, STRATEGY_SECTIONS, scene, sceneImage, sceneBlob, SAMPLE_SET, SAMPLE_STORY, DEMO };
 })();

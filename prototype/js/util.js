@@ -25,19 +25,17 @@ const U = (() => {
     return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
   }
 
-  function fmtDate(iso, opts = { day: 'numeric', month: 'short', year: 'numeric' }) {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString('en-GB', opts);
-  }
+  /* Dates and numbers follow the app language (I18n.locale(): 'ro-RO' or 'en-GB'). */
+  const fmtDate = (iso, opts) => I18n.date(iso, opts);
   function fmtRelative(iso) {
     if (!iso) return '';
     const d = (Date.now() - new Date(iso).getTime()) / 1000;
-    if (d < 45) return 'just now';
-    if (d < 3600) return Math.round(d / 60) + ' min ago';
-    if (d < 86400) return Math.round(d / 3600) + ' h ago';
+    if (d < 45) return L('time.justNow');
+    if (d < 3600) return L('time.minAgo', { n: Math.round(d / 60) });
+    if (d < 86400) return L('time.hAgo', { n: Math.round(d / 3600) });
     return fmtDate(iso);
   }
-  const fmtNum = (n) => (n === '' || n == null || isNaN(n) ? '—' : Number(n).toLocaleString('en-GB'));
+  const fmtNum = (n) => I18n.num(n);
 
   function download(blob, name) {
     const url = URL.createObjectURL(blob);
@@ -56,7 +54,11 @@ const U = (() => {
     toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
   }
 
-  function slug(s) { return String(s || 'content').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'content'; }
+  /* File-name slug. Diacritics keep their base letter (ș → s, ă → a), so "Înot la 6" becomes "inot-la-6". */
+  function slug(s) {
+    const fallback = L('export.fileFallback');
+    return String(s || fallback).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || fallback;
+  }
 
   /* Form field markup. `bind` is a dotted path into the object passed to bindForm. */
   function field(o) {
@@ -80,8 +82,8 @@ const U = (() => {
       input = `<input id="${id}" type="${o.type || 'text'}" data-bind="${o.bind}" value="${esc(v)}" placeholder="${esc(o.placeholder || '')}"${o.min != null ? ` min="${o.min}"` : ''}${req}${o.inputmode ? ` inputmode="${o.inputmode}"` : ''}>`;
     }
     const label = o.type === 'radios'
-      ? `<span class="label" id="${id}_l">${esc(o.label)}${o.optional ? ' <span class="opt">optional</span>' : ''}</span>`
-      : `<label for="${id}">${esc(o.label)}${o.optional ? ' <span class="opt">optional</span>' : ''}</label>`;
+      ? `<span class="label" id="${id}_l">${esc(o.label)}${o.optional ? ` <span class="opt">${esc(L('common.optional'))}</span>` : ''}</span>`
+      : `<label for="${id}">${esc(o.label)}${o.optional ? ` <span class="opt">${esc(L('common.optional'))}</span>` : ''}</label>`;
     return `<div class="field${o.wide ? ' wide' : ''}">${label}${o.hint ? `<p class="hint">${esc(o.hint)}</p>` : ''}${input}<p class="field-error" id="${id}_err" hidden></p></div>`;
   }
 

@@ -1,7 +1,15 @@
 /* AI layer — MOCK MODE.
    Every function here is the contract a real, server-side LLM call would fulfil (structured JSON in, structured JSON out).
    In this prototype the outputs are composed locally from the creator's own inputs, so they react to what you type,
-   but they are NOT a language model. The UI labels this clearly as "Mock AI". */
+   but they are NOT a language model. The UI labels this clearly as "Mock AI".
+
+   LANGUAGE: every output is written in the app language (I18n.lang, 'ro' by default). The sentences come from the
+   `ai.*` entries of the active dictionary, not from translation of English output. The real server call must receive
+   the same language code (send `lang` with the request body) and the system prompt must tell the model to write natively
+   in that language for that market: for Romanian, contemporary Instagram/TikTok Romanian with correct diacritics
+   (ă â î ș ț, comma-below ș ț, never cedilla ş ţ), Romanian hashtags and local references. Generated objects carry
+   `lang` so saved content keeps the language it was written in when the app language changes later.
+   Reading the creator's input (regexes below) accepts both English and Romanian. */
 'use strict';
 
 const AI = (() => {
@@ -10,50 +18,65 @@ const AI = (() => {
   async function call(fn) {
     const st = Store.state.settings;
     if (st.latency) await U.sleep(650 + Math.random() * 700);
-    if (st.simulateError) throw new Error('The AI service did not respond (simulated error from Settings). Your input is saved — try again.');
+    if (st.simulateError) throw new Error(L('ai.simulatedError'));
     return fn();
   }
+
+  /* Word match that works with Romanian letters (\b treats ă, ș, ț as non-word characters). */
+  const words = (list) => new RegExp(`(?<!\\p{L})(?:${list})(?!\\p{L})`, 'iu');
+  const list = (key) => { const v = I18n.val(key); return Array.isArray(v) ? v.slice() : []; };
 
   /* ---------- Reading the creator ---------- */
   const all = (p) => [p.profile, p.audience, p.objectives].map((o) => Object.values(o || {}).join(' ')).join(' ') + ' ' + (p.extra || '');
   function role(p) {
-    const t = all(p).toLowerCase();
-    if (/\b(mom|mum|mother|motherhood|moms)\b/.test(t)) return 'mom';
-    if (/\b(dad|father|fatherhood)\b/.test(t)) return 'dad';
-    if (/\b(kids|children|parent)\b/.test(t)) return 'parent';
+    const t = all(p);
+    if (words('mom|mum|mother|motherhood|moms|mamă|mama|mame|mami|mămică|mămici|mamicilor|mămicilor|maternitate|maternității|mamele').test(t)) return 'mom';
+    if (words('dad|father|fatherhood|tată|tatăl|tati|tătic|tați|paternitate').test(t)) return 'dad';
+    if (words('kids|children|parent|copii|copiii|copil|copilul|părinte|părinți').test(t)) return 'parent';
     return null;
   }
   const audienceNoun = (p) => {
     const t = String((p.audience || {}).ideal || '') + ' ' + ((p.audience || {}).gender || '');
-    if (/moms?|mothers?/i.test(t)) return 'mom';
-    if (/wom[ae]n/i.test(t)) return 'woman';
-    if (/men\b|dads?/i.test(t)) return 'guy';
+    if (/moms?|mothers?|mame|mămici|mamici|mamele/i.test(t)) return 'mom';
+    if (/wom[ae]n|femei|femeile/i.test(t)) return 'woman';
+    if (/\bmen\b|dads?|bărbați|barbati|tați/i.test(t)) return 'guy';
     return 'person';
   };
-  const pron = (noun) => (noun === 'mom' || noun === 'woman' ? 'her' : noun === 'guy' ? 'his' : 'their');
 
   function interests(p) {
     const t = String((p.profile || {}).enjoy || '') + ', ' + String((p.profile || {}).topics || '');
-    return t.replace(/^\s*i (really )?(enjoy|love|like)\s*/i, '').split(/,|;|\band\b|\n/i)
-      .map((x) => x.replace(/^\s*(i (enjoy|love|like)|doing|sharing|talking about|encouraging)\s*/i, '').trim())
-      .filter((x) => x.length > 2 && x.length < 70);
+    return t.replace(/^\s*(i (really )?(enjoy|love|like)|îmi place( mult)?( să)?|imi place( sa)?|ador( să)?|iubesc( să)?)\s*/iu, '')
+      .split(new RegExp(',|;|\\n|(?<!\\p{L})(?:and|și|si)(?!\\p{L})', 'iu'))
+      .map((x) => (x || '').replace(/^\s*(i (enjoy|love|like)|doing|sharing|talking about|encouraging|să |sa |fac |împărtășesc |vorbesc despre |încurajez |povestesc despre )\s*/iu, '').trim())
+      .map(asNoun).filter((x) => x.length > 2 && x.length < 70);
   }
+  /* Romanian answers come as verbs ("Îmi place să alerg, să înot"); the strategy text needs nouns ("alergat, înot"). */
+  const RO_NOUNS = [[/^alerg(?!\p{L})/iu, 'alergat'], [/^înot(?!\p{L})/iu, 'înot'], [/^merg (cu|pe) bicicleta/iu, 'mers pe bicicletă'], [/^merg pe munte/iu, 'drumeții pe munte'],
+    [/^călătoresc/iu, 'călătorii'], [/^gătesc/iu, 'gătit'], [/^fac sport/iu, 'sport'], [/^fac(em)? prostioare/iu, 'prostioare'], [/^fac yoga/iu, 'yoga'], [/^dansez/iu, 'dans'],
+    [/^citesc/iu, 'citit'], [/^pictez/iu, 'pictură'], [/^arăt cum e /iu, ''], [/^arăt /iu, ''], [/^le încurajez pe /iu, 'încurajarea altor '], [/^încurajez /iu, 'încurajarea ']];
+  function asNoun(x) { for (const [re, to] of RO_NOUNS) if (re.test(x)) return x.replace(re, to).trim(); return x; }
 
+  /* Pillar buckets: detection is bilingual; names, reasons, series and ideas come from ai.bucket.<id>.* */
   const BUCKETS = [
-    { re: /run|cycl|swim|gym|fitness|train|yoga|race|sport|workout|hik/i, name: (r) => (r ? 'Real-life fitness, ' + (r === 'mom' ? 'mom edition' : 'with kids around') : 'Real-life fitness'), why: 'Your sport is the thing people can watch you do and copy.', series: 'Showed up anyway (weekly)', ideas: ['The workout I almost skipped', 'What 30 minutes looks like on a school day', 'Race-week reality check'] },
-    { re: /mother|mom|kid|child|parent|famil/i, name: (r) => (r === 'mom' ? 'Motherhood, unfiltered' : 'Family life, unfiltered'), why: 'Honest family moments are where your audience recognises itself.', series: 'Things nobody told me', ideas: ['The mental load in one photo dump', 'What my kids think I do all day', 'A normal Tuesday, honestly'] },
-    { re: /travel|trip|holiday|vacation/i, name: () => 'Travel with kids', why: 'Practical and aspirational at once; also the easiest door for brand deals.', series: 'Small trips, big chaos', ideas: ['Weekend trip under €300', 'What I pack so the kids stay happy', 'The trip that went wrong (and was the best)'] },
-    { re: /funny|humou?r|laugh|joke|silly/i, name: () => 'Everyday comedy', why: 'Humour is your reach engine: it gets shared to people who don\u2019t know you yet.', series: 'Things my kids said this week', ideas: ['Expectation vs reality', 'My excuses, ranked', 'Translating what my kids say'] },
-    { re: /women|prioriti|themselves|self|confiden|encourag/i, name: () => 'Permission to put yourself first', why: 'This is the belief your community gathers around.', series: 'Your one hour', ideas: ['How I protect one hour a week', 'Guilt I stopped feeling', 'Reply with your small win'] },
-    { re: /food|cook|recipe|eat|nutrition/i, name: () => 'Food that fits real life', why: 'Saveable, useful, and natural for nutrition partners.', series: 'Fridge-to-table in 15', ideas: ['What I eat before a 6 AM session', 'Kids\u2019 lunchbox, no stress', 'One pan, two picky eaters'] },
-    { re: /business|work|career|entrepreneur|money/i, name: () => 'Building while busy', why: 'Shows the journey behind the brand and builds trust.', series: 'Behind the account', ideas: ['What I earned from my first brand deal', 'How I plan a week of posts', 'Numbers month'] },
+    { id: 'fitness', re: /run|cycl|swim|gym|fitness|train|yoga|race|sport|workout|hik|alerg|ciclism|biciclet|înot|inot|bazin|sală|antren|maraton|cros|drumeț|munte/i },
+    { id: 'family', re: /mother|mom|kid|child|parent|famil|mamă|mama|mame|mămic|copi|părint|maternit/i },
+    { id: 'travel', re: /travel|trip|holiday|vacation|călăt|calat|excursi|vacanț|vacant/i },
+    { id: 'humour', re: /funny|humou?r|laugh|joke|silly|amuzant|umor|râd|rad|glum|haios|nebunii/i },
+    { id: 'self', re: /women|prioriti|themselves|self|confiden|encourag|femei|priorit|încreder|încuraj|incuraj|pe ele/i },
+    { id: 'food', re: /food|cook|recipe|eat|nutrition|mânc|manc|gătit|gatit|rețet|retet|nutriț/i },
+    { id: 'business', re: /business|work|career|entrepreneur|money|afacer|carier|antreprenor|bani/i },
   ];
+  function bucketName(id, r) {
+    if (id === 'fitness') return L(r === 'mom' ? 'ai.bucket.fitness.nameMom' : r ? 'ai.bucket.fitness.nameKids' : 'ai.bucket.fitness.name');
+    if (id === 'family') return L(r === 'mom' ? 'ai.bucket.family.nameMom' : 'ai.bucket.family.name');
+    return L(`ai.bucket.${id}.name`);
+  }
 
   function pillars(p) {
     const t = interests(p).join(' | ') + ' ' + all(p);
     const r = role(p);
-    let ps = BUCKETS.filter((b) => b.re.test(t)).slice(0, 4).map((b) => ({ name: b.name(r), why: b.why, series: b.series, ideas: b.ideas.slice() }));
-    if (ps.length < 3) interests(p).slice(0, 3 - ps.length).forEach((i) => ps.push({ name: U.cap(i), why: 'You said you enjoy this, so it will sound like you.', series: U.cap(i) + ' diaries', ideas: ['First try: ' + i, 'What nobody shows about ' + i, 'Your questions about ' + i] }));
+    const ps = BUCKETS.filter((b) => b.re.test(t)).slice(0, 4).map((b) => ({ name: bucketName(b.id, r), why: L(`ai.bucket.${b.id}.why`), series: L(`ai.bucket.${b.id}.series`), ideas: list(`ai.bucket.${b.id}.ideas`) }));
+    if (ps.length < 3) interests(p).slice(0, 3 - ps.length).forEach((i) => ps.push({ name: U.cap(i), why: L('ai.pillar.ownWhy'), series: L('ai.pillar.ownSeries', { x: U.cap(i) }), ideas: [L('ai.pillar.ownIdea1', { x: i }), L('ai.pillar.ownIdea2', { x: i }), L('ai.pillar.ownIdea3', { x: i })] }));
     const shares = ps.length === 4 ? [35, 30, 20, 15] : ps.length === 3 ? [40, 35, 25] : [60, 40];
     return ps.map((x, i) => Object.assign(x, { share: shares[i] || 10 }));
   }
@@ -61,11 +84,11 @@ const AI = (() => {
   /* ---------- Onboarding follow-ups ---------- */
   function followups(p) {
     const q = [];
-    if (!p.profile.refuse) q.push({ id: 'refuse', q: role(p) ? 'Is there anything about your kids you never want to show (faces, names, school)?' : 'Is there any content you never want to make?', a: '' });
-    if (!p.audience.problems) q.push({ id: 'problems', q: 'What is the one frustration your ideal follower complains about most?', a: '' });
-    if (!p.objectives.followerTarget && !p.objectives.incomeTarget) q.push({ id: 'goal', q: 'What would make the next 12 months a success for you: a follower number, an income, or a first brand deal?', a: '' });
-    if (!p.profile.style) q.push({ id: 'style', q: 'If your best friend described how you talk, what would they say?', a: '' });
-    if (!q.length) q.push({ id: 'time', q: 'How many posts a week can you realistically make, including the busy weeks?', a: '' });
+    if (!p.profile.refuse) q.push({ id: 'refuse', q: L(role(p) ? 'ai.fu.refuseKids' : 'ai.fu.refuse'), a: '' });
+    if (!p.audience.problems) q.push({ id: 'problems', q: L('ai.fu.problems'), a: '' });
+    if (!p.objectives.followerTarget && !p.objectives.incomeTarget) q.push({ id: 'goal', q: L('ai.fu.goal'), a: '' });
+    if (!p.profile.style) q.push({ id: 'style', q: L('ai.fu.style'), a: '' });
+    if (!q.length) q.push({ id: 'time', q: L('ai.fu.time'), a: '' });
     return q.slice(0, 3);
   }
 
@@ -78,7 +101,7 @@ const AI = (() => {
 
   function strategy(p) {
     const i = p.info, pr = p.profile, au = p.audience, ob = p.objectives;
-    const name = i.creator || 'You';
+    const name = i.creator || L('ai.you');
     const r = role(p);
     const ps = pillars(p);
     const noun = audienceNoun(p);
@@ -86,100 +109,117 @@ const AI = (() => {
     const target = Number(ob.followerTarget) || 0;
     const m = months(ob.followerDate);
     const it = interests(p);
+    const n0 = (x) => I18n.num(x, { maximumFractionDigits: 0 });
 
-    let growthMath = 'No follower target or date given yet, so there is nothing to check the pace against.';
+    let growthMath = L('ai.st.growthNone');
     if (target && fol && m) {
       const mult = target / fol;
       const rate = (Math.pow(mult, 1 / m) - 1) * 100;
-      growthMath = `Going from ${U.fmtNum(fol)} to ${U.fmtNum(target)} followers in about ${m} months means roughly ×${mult.toFixed(0)}, or about ${rate.toFixed(0)}% growth every month, sustained. ${rate > 15 ? 'That is ambitious: it usually needs a few posts that travel far beyond your current audience, plus steady posting.' : 'That is a realistic pace if you post consistently.'} This is arithmetic, not a forecast.`;
+      growthMath = L('ai.st.growthMath', { from: L('common.followers', { n: fol }), to: L('common.followers', { n: target }), months: L('ai.st.months', { n: m }), mult: n0(mult), rate: n0(rate) }) + ' ' + L(rate > 15 ? 'ai.st.growthAmbitious' : 'ai.st.growthRealistic') + ' ' + L('ai.st.growthNote');
     }
     const income = Number(ob.incomeTarget) || 0;
-    const incomeNote = income ? `€${U.fmtNum(income)} a month is the target. At ${U.fmtNum(fol)} followers, paid work is unlikely yet; the first realistic income is usually small product deals and gifted collaborations, then paid posts as reach and engagement prove themselves. The target depends on audience size, engagement and how many brands fit your positioning.` : 'No income target given yet.';
+    const incomeNote = income ? L('ai.st.income', { income: U.fmtNum(income), followers: L('common.followers', { n: fol }) }) : L('ai.st.incomeNone');
+    const what = it.slice(0, 3).join(', ') || L('ai.st.everyday');
 
     const S = {};
-    S.positioning = { body: `${name} is ${r === 'mom' ? 'a mom who trains for real' : 'a creator who shows the real version'}: ${it.slice(0, 3).join(', ') || 'everyday life'}, without the polished routine. ${pr.different ? 'In your words: "' + pr.different + '"' : ''}\n\nPositioning line: “${r === 'mom' ? 'Fitness and family life for moms who are done waiting for the perfect moment.' : 'The honest version of ' + (it[0] || 'everyday life') + '.'}”` };
-    S.uvp = { body: `Followers get permission and proof: a person like them, with the same lack of time, showing that small, imperfect effort counts. What others show as a highlight reel, you show as the 6 AM version.${pr.values ? '\n\nValues to keep visible: ' + pr.values + '.' : ''}` };
+    S.positioning = { body: L(r === 'mom' ? 'ai.st.positioningMom' : 'ai.st.positioning', { name, what }) + (pr.different ? ' ' + L('ai.st.inYourWords', { quote: pr.different }) : '') + '\n\n' + L(r === 'mom' ? 'ai.st.lineMom' : 'ai.st.line', { topic: it[0] || L('ai.st.everyday'), Topic: U.cap(it[0] || L('ai.st.everyday')) }) };
+    S.uvp = { body: L('ai.st.uvp') + (pr.values ? '\n\n' + L('ai.st.values', { values: pr.values }) : '') };
     S.audience = {
-      said: [au.ideal, au.age && 'Age ' + au.age, au.location, au.interests && 'Interests: ' + au.interests, au.problems && 'Frustrations: ' + au.problems, au.aspirations && 'Aspirations: ' + au.aspirations].filter(Boolean).join('\n') || 'Nothing provided yet.',
-      hypothesis: `Your most engaged followers are probably ${noun === 'mom' ? 'moms in the first 2–8 years of parenting' : 'people at a similar life stage to you'}, who save practical posts and comment on honest ones. They likely follow because they recognise themselves, not because of the sport itself. Check this against your insights once you have a month of data.`,
+      said: [au.ideal, au.age && L('ai.st.age', { age: au.age }), au.location, au.interests && L('ai.st.interests', { x: au.interests }), au.problems && L('ai.st.problems', { x: au.problems }), au.aspirations && L('ai.st.aspirations', { x: au.aspirations })].filter(Boolean).join('\n') || L('ai.st.nothing'),
+      hypothesis: L(noun === 'mom' ? 'ai.st.audienceHypMom' : 'ai.st.audienceHyp'),
       body: '',
     };
-    S.personas = { body: `**The restarter** — used to be active, lost the habit after kids or a busy job. Wants: a first small win. Responds to: "I almost didn't go either."\n\n**The juggler** — already trains, always short on time and slightly guilty about it. Wants: permission and shortcuts. Responds to: real schedules, humour.\n\n**The cheerleader** — doesn't train much but loves your honesty and your family moments. Wants: connection. Responds to: questions, stories, behind the scenes.`, hypothesis: 'These personas are AI hypotheses built from your answers, not data.' };
-    S.pillars = { body: ps.map((x) => `**${x.name}** (${x.share}% of posts) — ${x.why}`).join('\n'), pillars: ps };
-    S.formats = { body: `Carousels for stories with a turn (setup → struggle → payoff): they get saved and re-shown.\nReels for humour and before/after-the-alarm moments: they reach new people.\nStories daily for polls and behind-the-scenes: they build closeness with people who already follow.\nSingle images only for a strong moment that needs no explanation.` };
-    S.frequency = { body: `${/3[–-]?4|three|four/i.test(p.extra || '') ? 'You said 3–4 posts a week is realistic, so:' : 'Suggested:'} 3 feed posts a week (2 carousels, 1 Reel) plus stories most days. Consistency matters more than volume: a sustainable 3 beats an exhausting 7.` };
-    S.community = { body: `Name the community and its ritual: ${noun === 'mom' ? '"Showed up anyway" moms' : '"Showed up anyway" people'} who share small wins. End community posts with a question that's easy to answer from experience. Reply to every comment in the first hour. Repost followers' wins in stories every Sunday.${au.community ? '\n\nWhat you want: ' + au.community : ''}` };
-    S.growth = { body: `Grow through shareable, relatable posts (humour and "nobody tells you" moments) — those reach people who don't know you. Keep them on your account with your series, so new visitors see a reason to follow.\n\n${growthMath}`, said: target ? `Target: ${U.fmtNum(target)} followers by ${U.fmtDate(ob.followerDate)}` : '', hypothesis: 'Assumptions: consistent posting; at least a few posts per month reach non-followers; no long breaks. Dependencies: time to create, platform reach, collaborations with similar creators.' };
-    S.partnerships = { body: `${ob.partners ? 'Brands you named: ' + ob.partners + '.' : 'No brands named yet.'}\nBefore pitching: 3 months of consistent posting in the pillars those brands care about, a simple media kit, and two or three posts that show the product naturally in your life. Start with smaller local brands in ${ob.industries || 'your industries'} — they answer more often and build your portfolio.` };
-    S.monetisation = { body: `Stage 1 — now: build proof. Consistent pillars, first gifted collaborations, track engagement.\nStage 2 — when engagement is steady: paid posts with small and local brands, affiliate links for products you already use.\nStage 3 — when brands return: ambassador deals; ${ob.monetisation && /plan|course|program|product/i.test(ob.monetisation) ? 'your own product (as you said: ' + ob.monetisation + ').' : 'consider a small product of your own.'}\n\n${incomeNote}\n\nThese stages are planning milestones, not predictions. No result is guaranteed.`, hypothesis: 'Stage thresholds depend on engagement and niche demand more than on follower count alone.' };
-    S.tone = { body: `${pr.style || 'Talk like a friend, not a coach.'}\nDo: short sentences, specific details (times, places, what the kids said), self-irony.\nDon't: "rise and grind", generic quotes, lecturing, shaming anyone's choices.${pr.personality ? '\nPersonality to let through: ' + pr.personality + '.' : ''}` };
-    S.series = { body: ps.map((x) => `**${x.series}** — ${x.name.toLowerCase()}`).join('\n') };
-    S.experiments = { body: `1. Two hooks for the same carousel in consecutive weeks: specific detail vs. question. Compare saves and shares.\n2. One humour Reel a week for a month. Watch new followers per post.\n3. Ask a community question in the caption vs. in the last slide. Compare comments.\nRecord results in Analytics; with fewer than 5 posts per variant, treat results as hints.` };
+    S.personas = { body: L('ai.st.personas'), hypothesis: L('ai.st.personasHyp') };
+    S.pillars = { body: ps.map((x) => L('ai.st.pillarLine', { name: x.name, share: x.share, why: x.why })).join('\n'), pillars: ps };
+    S.formats = { body: L('ai.st.formats') };
+    S.frequency = { body: L(/3[–-]?4|three|four|trei|patru/i.test(p.extra || '') ? 'ai.st.frequencySaid' : 'ai.st.frequency') };
+    S.community = { body: L('ai.st.community', { group: L(noun === 'mom' ? 'ai.st.groupMom' : 'ai.st.group') }) + (au.community ? '\n\n' + L('ai.st.communityWant', { x: au.community }) : '') };
+    S.growth = { body: L('ai.st.growth') + '\n\n' + growthMath, said: target ? L('ai.st.target', { target: L('common.followers', { n: target }), date: U.fmtDate(ob.followerDate) }) : '', hypothesis: L('ai.st.growthHyp') };
+    S.partnerships = { body: (ob.partners ? L('ai.st.partnersNamed', { x: ob.partners }) : L('ai.st.partnersNone')) + '\n' + L('ai.st.partnerships', { industries: ob.industries || L('ai.st.yourIndustries') }) };
+    const ownProduct = ob.monetisation && /plan|course|program|product|curs|produs|ghid/i.test(ob.monetisation);
+    S.monetisation = { body: L('ai.st.monetisation', { stage3: ownProduct ? L('ai.st.ownProductSaid', { x: ob.monetisation }) : L('ai.st.ownProduct') }) + '\n\n' + incomeNote + '\n\n' + L('ai.st.noGuarantee'), hypothesis: L('ai.st.monetisationHyp') };
+    S.tone = { body: (pr.style || L('ai.st.toneDefault')) + '\n' + L('ai.st.tone') + (pr.personality ? '\n' + L('ai.st.personality', { x: pr.personality }) : '') };
+    S.series = { body: ps.map((x) => L('ai.st.seriesLine', { series: x.series, name: x.name.toLowerCase() })).join('\n') };
+    S.experiments = { body: L('ai.st.experiments') };
     Data.STRATEGY_SECTIONS.forEach(([k, title]) => { S[k] = Object.assign({ title, body: '', said: '', hypothesis: '' }, S[k] || {}); S[k].title = title; });
     return S;
   }
 
   /* ---------- Content: reading the story ---------- */
+  /* [pattern, activity id]. The words used in the output come from ai.act.<id>.* in the active language. */
   const ACTS = [
-    [/swim|pool|lengths?/i, 'swim', 'swim', 'pool'], [/\brun|running|jog|5k|10k|marathon/i, 'run', 'run', 'track'], [/cycl|bike|ride/i, 'ride', 'ride', 'road'],
-    [/gym|workout|lift|train/i, 'train', 'workout', 'gym'], [/yoga|pilates|stretch/i, 'stretch', 'yoga session', 'mat'], [/hike|hiking|mountain|trail/i, 'hike', 'hike', 'trail'],
-    [/travel|trip|airport|flight|holiday/i, 'travel', 'trip', 'road'], [/cook|bake|recipe|kitchen/i, 'cook', 'cooking', 'kitchen'],
+    [/swim|pool|lengths?|înot|inot|bazin|piscin|lungimi/i, 'swim'], [/\brun|running|jog|5k|10k|marathon|alerg|maraton|semimaraton/i, 'run'], [/cycl|bike|ride|biciclet|ciclism|pedal/i, 'ride'],
+    [/gym|workout|lift|train|sală|sala de|antrenament|greutăți|haltere/i, 'train'], [/yoga|pilates|stretch|întinder|stretching/i, 'stretch'], [/hike|hiking|mountain|trail|drumeț|munte|traseu/i, 'hike'],
+    [/travel|trip|airport|flight|holiday|călători|calatori|excursi|aeroport|zbor|vacanț/i, 'travel'], [/cook|bake|recipe|kitchen|gătit|gatit|gătesc|copt|rețet|bucătări/i, 'cook'],
   ];
+  const act = (id, field) => L(`ai.act.${id}.${field}`);
   function readStory(c) {
     const st = c.story || {};
     const t = [st.story, st.happened, st.emotion, st.message, st.particular].join(' ');
-    const act = ACTS.find((a) => a[0].test(t)) || [null, 'do it', 'thing', 'place'];
-    const time = (t.match(/\b\d{1,2}([:.]\d{2})?\s?(AM|PM|am|pm)\b/) || [])[0];
-    const lowMot = /no motivation|didn'?t want|didn'?t feel like|tired|exhausted|lazy|almost (didn'?t|stayed|turned|skipped)/i.test(t);
+    const a = ACTS.find((x) => x[0].test(t));
+    const id = a ? a[1] : 'other';
+    const en = t.match(/\b(\d{1,2}(?:[:.]\d{2})?)\s?(AM|PM|am|pm)\b/);
+    const ro = t.match(/(?:\bla|\bde la|\bora|\bpe la)\s+(\d{1,2}(?:[:.]\d{2})?)(?!\d)/i) || t.match(/\b(\d{1,2}[:.]\d{2})\b/);
+    /* Times are shown the local way: "6 AM" in English, "6:00" in Romanian. */
+    let time = null;
+    if (en || ro) {
+      const raw = (en || ro)[1].replace('.', ':');
+      const [hh, mm] = raw.split(':');
+      const pm = en && /pm/i.test(en[2]) && +hh < 12;
+      time = I18n.lang === 'en' && en ? en[0].toUpperCase().replace(/\s?(AM|PM)/, ' $1') : `${pm ? +hh + 12 : +hh}:${mm || '00'}`;
+    }
+    const lowMot = /no motivation|didn'?t want|didn'?t feel like|tired|exhausted|lazy|almost (didn'?t|stayed|turned|skipped)|n-?aveam (deloc )?chef|fără chef|fara chef|fără (pic de )?motivație|nu voiam|nu vroiam|obosit|leneș|lenes|aproape (am |că |ca )?(renunțat|oprit|rămas|sărit)/i.test(t);
     const sentences = String(st.story || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).filter(Boolean)
-      .map((s) => s.replace(/^(these|this|the) (pictures?|photos?|images?) (were|was) taken\s*/i, '').replace(/^I want to (communicate|say|show) that\s*/i, '').trim()).map(U.cap);
-    let message = st.message || sentences.find((s) => /doesn'?t|sometimes|you just|it'?s not|the point/i.test(s)) || sentences[sentences.length - 1] || '';
-    return { verb: act[1], noun: act[2], place: act[3], time, lowMot, sentences, message: message.replace(/\.$/, ''), emotion: st.emotion || '' };
+      .map((s) => s.replace(/^(these|this|the) (pictures?|photos?|images?) (were|was) taken\s*/i, '').replace(/^I want to (communicate|say|show) that\s*/i, '')
+        .replace(/^(pozele|fotografiile|imaginile|poza|fotografia)( de aici)? (sunt|au fost făcute|e|este|a fost făcută)( de)?\s*/i, '').replace(/^vreau să (transmit|spun|arăt)( că)?\s*/i, '').trim()).filter(Boolean).map(U.cap);
+    const message = st.message || sentences.find((s) => /doesn'?t|sometimes|you just|it'?s not|the point|nu vine|uneori|pur și simplu|nu e |nu este|ideea/i.test(s)) || sentences[sentences.length - 1] || '';
+    return { act: id, verb: act(id, 'verb'), noun: act(id, 'noun'), place: act(id, 'place'), time, lowMot, sentences, message: message.replace(/\.$/, ''), emotion: st.emotion || '' };
   }
+  const endStop = (s) => (/[.!?…]$/u.test(s) ? s : s + '.');
   const short = (s, n = 110) => { s = String(s || '').trim(); if (s.length <= n) return s; const cut = s.slice(0, n); return cut.slice(0, cut.lastIndexOf(' ')).replace(/[,;:]$/, '') + '…'; };
+  const highlight = (text, key) => { const pat = L(key); return pat && pat !== key ? text.replace(new RegExp(`(${pat})`, 'iu'), '*$1*') : text; };
 
   function angles(p, c) {
     const d = readStory(c);
     const r = role(p);
     const noun = audienceNoun(p);
     const prob = short((p.audience || {}).problems || '', 70);
-    const when = d.time || 'Before sunrise';
-    const list = [
-      { id: 'story', name: 'Personal storytelling', approach: 'storytelling', objective: 'trust',
-        line: d.lowMot ? `${when}. No motivation. Still showed up.` : `${when}. One ${d.noun}. Here's what actually happened.`,
-        why: 'A specific time and an honest feeling make it feel real. Builds trust with people who already follow you.' },
-      { id: 'relatable', name: r === 'mom' ? 'Relatable motherhood' : 'Relatable reality', approach: 'vulnerability', objective: 'engagement',
-        line: r === 'mom' ? "Nobody tells you how hard it is to find one hour for yourself when you're a mom." : 'Nobody talks about how hard it is to find one hour that is just yours.',
-        why: prob ? `Names a frustration your audience has: "${prob}". People comment when they feel seen.` : 'Names a shared frustration; people comment when they feel seen.' },
-      { id: 'humour', name: 'Humour', approach: 'humour', objective: 'attention',
-        line: `My alarm: ${d.time || '6 AM'}. My excuses: 14. My ${d.noun}: 1.`,
-        why: 'Light and shareable: this is reach content for people who don\u2019t know you yet.' },
-      { id: 'community', name: 'Community building', approach: 'community', objective: 'engagement',
-        line: `To every ${noun} who keeps postponing ${pron(noun)} own plans: this is your reminder.`,
-        why: 'Speaks to the group, not about you. Invites people to tag a friend and share their own version.' },
-      { id: 'education', name: 'Practical', approach: 'education', objective: 'followers',
-        line: `What actually gets me to ${d.verb} when motivation doesn't show up (it's not discipline).`,
-        why: 'Saveable and useful. Gives new visitors a reason to follow for more.' },
+    const when = d.time || L('ai.beforeSunrise');
+    const list2 = [
+      { id: 'story', approach: 'storytelling', objective: 'trust', name: L('ai.angle.story.name'),
+        line: d.lowMot ? L('ai.angle.story.lineLow', { time: when }) : L('ai.angle.story.line', { time: when, one: act(d.act, 'one') }),
+        why: L('ai.angle.story.why') },
+      { id: 'relatable', approach: 'vulnerability', objective: 'engagement', name: L(r === 'mom' ? 'ai.angle.relatable.nameMom' : 'ai.angle.relatable.name'),
+        line: L(r === 'mom' ? 'ai.angle.relatable.lineMom' : 'ai.angle.relatable.line'),
+        why: prob ? L('ai.angle.relatable.whyProb', { prob }) : L('ai.angle.relatable.why') },
+      { id: 'humour', approach: 'humour', objective: 'attention', name: L('ai.angle.humour.name'),
+        line: L('ai.angle.humour.line', { time: d.time || L('ai.defaultTime'), tally: act(d.act, 'tally') }),
+        why: L('ai.angle.humour.why') },
+      { id: 'community', approach: 'community', objective: 'engagement', name: L('ai.angle.community.name'),
+        line: L('ai.angle.community.line', { who: L('ai.noun.' + noun), pron: L('ai.pron.' + noun) }),
+        why: L('ai.angle.community.why') },
+      { id: 'education', approach: 'education', objective: 'followers', name: L('ai.angle.education.name'),
+        line: L('ai.angle.education.line', { verb: d.verb }),
+        why: L('ai.angle.education.why') },
     ];
-    const weak = { id: 'quote', name: 'Motivational quote', approach: 'motivation', objective: 'attention', weak: true,
-      line: '“Motivation is temporary. Discipline is forever.”',
-      why: 'Challenged: a generic quote your audience has scrolled past a hundred times, and nothing in it is yours.',
-      better: 'story', betterWhy: 'The storytelling angle makes the same point with your own detail, and sounds like you.' };
+    const weak = { id: 'quote', approach: 'motivation', objective: 'attention', weak: true, name: L('ai.angle.quote.name'),
+      line: L('ai.angle.quote.line'), why: L('ai.angle.quote.why'), better: 'story', betterWhy: L('ai.angle.quote.betterWhy') };
     // Repetition check against this project's history.
     const prev = (p.contents || []).filter((x) => x.id !== c.id && x.angle && x.generated);
     const notes = [];
     prev.slice(-5).forEach((x) => {
       const pd = readStory(x);
-      if (pd.noun === d.noun && x.angle.approach) notes.push({ angle: x.angle.approach, text: `You already posted a ${x.angle.approach} ${d.noun} post (“${short(x.title, 40)}”, ${U.fmtDate(x.updated)}). Another approach would keep your feed varied.` });
+      if (pd.act === d.act && x.angle.approach) notes.push({ angle: x.angle.approach, text: L('ai.angle.repeat', { approach: L('approach.' + x.angle.approach).toLowerCase(), noun: d.noun, title: short(x.title, 40), date: U.fmtDate(x.updated) }) });
     });
-    list.forEach((a) => { const n = notes.find((x) => x.angle === a.approach); if (n) a.repeat = n.text; });
+    list2.forEach((a) => { const n = notes.find((x) => x.angle === a.approach); if (n) a.repeat = n.text; });
     // Rotate so motivation-style content is never the default first pick.
-    const shift = (p.contents || []).length % list.length;
-    const ordered = list.slice(shift).concat(list.slice(0, shift));
+    const shift = (p.contents || []).length % list2.length;
+    const ordered = list2.slice(shift).concat(list2.slice(0, shift));
     if (String((c.story || {}).story || '').trim().length < 80) {
-      ordered.unshift({ id: 'thin', name: 'Add one detail', approach: 'storytelling', objective: 'trust', weak: true, line: 'Your story is quite short.', why: 'Challenged: with this little detail every angle will sound generic. Add one specific thing — a time, what you almost did instead, what someone said — and regenerate.' });
+      ordered.unshift({ id: 'thin', approach: 'storytelling', objective: 'trust', weak: true, name: L('ai.angle.thin.name'), line: L('ai.angle.thin.line'), why: L('ai.angle.thin.why') });
     }
     ordered.splice(3, 0, weak);
+    ordered.forEach((a) => { a.lang = I18n.lang; });
     return ordered;
   }
 
@@ -192,68 +232,70 @@ const AI = (() => {
     for (let i = 0; i < n - 4; i++) r.push('development');
     return r.concat(['payoff', 'cta']);
   }
-  const ROLE_LABEL = { hook: 'Opening hook', context: 'Context', development: 'Development', payoff: 'Insight / payoff', cta: 'Call to action' };
+  const roleLabels = () => Object.fromEntries(['hook', 'context', 'development', 'payoff', 'cta'].map((k) => [k, L('role.' + k)]));
 
   function content(p, c, angle, imgInfo) {
     const d = readStory(c);
     const r = role(p);
     const noun = audienceNoun(p);
     const ps = (p.strategy.versions.length ? p.strategy.versions[p.strategy.versions.length - 1].sections.pillars.pillars : pillars(p)) || [];
+    const time = d.time || L('ai.defaultTime');
     const hooks = [
-      { text: angle.line, type: angle.approach, why: 'Your chosen angle, as is.' },
-      { text: `${d.time || '6 AM'}, zero motivation, one ${d.place}. Guess who still went.`, type: 'curiosity', why: 'Specific setup, open loop: people swipe to see the payoff.' },
-      { text: `I almost turned the alarm off. Here's why I didn't.`, type: 'curiosity', why: 'Promises a reason; works for saves.' },
-      { text: `The ${d.noun} I didn't want to do (and why I'm glad I did).`, type: 'recognition', why: 'Everyone has a version of this; easy to relate.' },
-      { text: `Nobody claps for the ${d.time ? d.time + ' ' : 'early '}${d.noun}. So I'm clapping for myself.`, type: 'emotion', why: 'Quiet pride; fits your self-ironic voice.' },
-      { text: d.message ? short(d.message, 80) + '.' : 'Showing up counts, even when it is ugly.', type: 'insight', why: 'Leads with the lesson; stronger as a later slide.' },
+      { text: angle.line, type: angle.approach, why: L('ai.hook.asIs') },
+      { text: L('ai.hook.h2', { time, place: d.place, to: act(d.act, 'to') }), type: 'curiosity', why: L('ai.hook.h2why') },
+      { text: L('ai.hook.h3'), type: 'curiosity', why: L('ai.hook.h3why') },
+      { text: L('ai.hook.h4', { theNoun: U.cap(act(d.act, 'the')) }), type: 'recognition', why: L('ai.hook.h4why') },
+      { text: L(d.time ? 'ai.hook.h5time' : 'ai.hook.h5', { time: d.time, the: act(d.act, 'the') }), type: 'emotion', why: L('ai.hook.h5why') },
+      { text: d.message ? endStop(short((d.message.match(/^[^.!?…]+[.!?…]/u) || [d.message])[0], 80)) : L('ai.hook.h6'), type: 'insight', why: L('ai.hook.h6why') },
     ];
-    if (r === 'mom') hooks.push({ text: 'Mom guilt said stay home. I went anyway.', type: 'recognition', why: 'Names a feeling your audience listed.' });
+    if (r === 'mom') hooks.push({ text: L('ai.hook.mom'), type: 'recognition', why: L('ai.hook.momWhy') });
     const seen = new Set();
     const uniqueHooks = hooks.filter((h) => { const k = h.text.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
 
     const imgs = (c.media || []).filter((m) => m.kind !== 'video');
     const rs = roles(imgs.length);
     const s = d.sentences;
-    const dev = s.filter((x) => !/^(this morning|today)/i.test(x));
+    const dev = s.filter((x) => !/^(this morning|today|azi|astăzi|astazi|azi-dimineață|în dimineața asta)/i.test(x));
     let devIdx = 0;
-    const ctaQ = r === 'mom' ? "What's the one thing you do just for you — even on the days you don't feel like it?" : "What's the thing you showed up for this week, even without motivation?";
+    const ctaQ = L(r === 'mom' ? 'ai.ctaQMom' : 'ai.ctaQ');
     const slides = imgs.map((m, i) => {
       const role2 = rs[i];
       let heading = '', body = '';
-      if (role2 === 'hook') { heading = angle.line.replace(/(No motivation|Still showed up|zero motivation)/i, '*$1*'); }
-      else if (role2 === 'context') { heading = d.time ? `${d.time}. ${U.cap(d.place)}.` : 'This morning.'; body = short(s[0] || (c.story || {}).happened, 120); }
+      if (role2 === 'hook') { heading = highlight(angle.line, 'ai.hl.hook'); }
+      else if (role2 === 'context') { heading = d.time ? `${d.time}. ${U.cap(d.place)}.` : L('ai.slide.thisMorning'); body = short(s[0] || (c.story || {}).happened, 120); }
       else if (role2 === 'development') {
-        const pick = dev.find((x, j) => j >= devIdx && /motivation|didn|tired|anyway|almost/i.test(x)) || dev[devIdx] || (c.story || {}).happened || '';
+        const pick = dev.find((x, j) => j >= devIdx && /motivation|didn|tired|anyway|almost|chef|motivați|obosit|oricum|totuși|aproape/i.test(x)) || dev[devIdx] || (c.story || {}).happened || '';
         devIdx = dev.indexOf(pick) + 1;
-        heading = devIdx <= 2 ? 'Honestly?' : 'And then'; body = short(pick, 120);
+        heading = L(devIdx <= 2 ? 'ai.slide.honestly' : 'ai.slide.andThen'); body = short(pick, 120);
       } else if (role2 === 'payoff') {
         const parts = String(d.message || '').split(/(?<=[.!?])\s+/);
-        heading = short(parts[0] || 'It counted.', 70).replace(/(before action|show up|counts?)/i, '*$1*'); body = short(parts.slice(1).join(' '), 110); if (body && !/[.!?…]$/.test(body)) body += '.';
-      } else { heading = short(ctaQ, 120); body = 'Tell me in the comments. I read every one.'; }
+        heading = highlight(short(parts[0] || L('ai.slide.itCounted'), 70), 'ai.hl.payoff'); body = short(parts.slice(1).join(' '), 110); if (body && !/[.!?…]$/.test(body)) body += '.';
+      } else { heading = short(ctaQ, 120); body = L('ai.slide.ctaBody'); }
       const info = imgInfo[m.id];
       const notes = [];
       const style = {};
-      if (info) notes.push('Photo: ' + info.summary);
+      if (info) notes.push(L('ai.slide.photoNote', { summary: info.summary }));
       return { id: U.uid('sl'), mediaId: m.id, role: role2, heading, body, style, notes, autoCalm: info ? info.calm : null, zoneStd: info ? info.std : null };
     });
 
     const story = d.sentences.join(' ');
+    const msg = d.message ? d.message + '.' : '';
     const captions = [
-      { kind: 'Short and punchy', text: `${d.time || 'Early'}. No motivation. Went anyway.\n\n${d.message ? d.message + '.' : ''}\n\n${ctaQ}` },
-      { kind: 'Personal storytelling', text: `${story}\n\n${d.emotion ? 'How it felt: ' + d.emotion.toLowerCase() + '.' : ''}\n\nI'm not writing this because I'm disciplined. I'm writing it because I nearly wasn't.\n\n${ctaQ}`.replace(/\n\n\n+/g, '\n\n') },
-      { kind: 'Community engagement', text: `To every ${noun} who keeps saying "tomorrow" — I see you, I'm usually you.\n\nThis morning I wasn't. ${d.message ? d.message + '.' : ''}\n\nLet's make this the place where small wins count. Drop yours below 👇 and send this to the friend who needs it today.` },
+      { kind: L('ai.cap.short'), text: L('ai.cap.shortText', { time: d.time || L('ai.early'), message: msg, cta: ctaQ }) },
+      { kind: L('ai.cap.story'), text: L('ai.cap.storyText', { story, feeling: d.emotion ? L('ai.cap.feeling', { x: d.emotion.toLowerCase() }) : '', cta: ctaQ }).replace(/\n\n\n+/g, '\n\n') },
+      { kind: L('ai.cap.community'), text: L('ai.cap.communityText', { who: L('ai.noun.' + noun), message: msg }).replace(/ +\n/g, '\n') },
     ];
     const ctas = [
-      { type: 'Question', text: ctaQ },
-      { type: 'Share your experience', text: 'Tell me about the last time you showed up without motivation.' },
-      { type: 'Save', text: 'Save this for the next morning motivation doesn\u2019t show up.' },
-      { type: 'Share with a friend', text: 'Send this to the friend who keeps saying "tomorrow".' },
-      { type: 'Follow', text: `Follow for more ${(ps[0] && ps[0].name.toLowerCase()) || 'real-life content'}.` },
+      { type: L('ai.cta.question'), text: ctaQ },
+      { type: L('ai.cta.share'), text: L('ai.cta.shareText') },
+      { type: L('ai.cta.save'), text: L('ai.cta.saveText') },
+      { type: L('ai.cta.friend'), text: L('ai.cta.friendText') },
+      { type: L('ai.cta.follow'), text: L('ai.cta.followText', { what: (ps[0] && ps[0].name.toLowerCase()) || L('ai.cta.followDefault') }) },
     ];
-    const tagMap = { swimming: ['#morningswim', '#swimmingmom'], run: ['#runningmom', '#morningrun'], ride: ['#cyclinglife'], workout: ['#homeworkout'], hike: ['#hikingwithkids'], trip: ['#familytravel'] };
-    const hashtags = [...(tagMap[d.noun] || []), '#showupanyway', r === 'mom' ? '#realmotherhood' : '#reallife', r === 'mom' ? '#momlifeunfiltered' : '#smallwins'].slice(0, 5);
-    const keywords = [`${d.noun} motivation`, 'showing up without motivation', r === 'mom' ? 'mom fitness' : 'fitness with little time', 'morning routine reality'];
-    return { hooks: uniqueHooks.slice(0, 7), hookIdx: 0, slides, captions, captionIdx: 1, ctas, ctaIdx: 0, hashtags: hashtags.join(' '), keywords: keywords.join(', '), roleLabels: ROLE_LABEL };
+    /* Hashtags are chosen per market (Romanian tags for Romanian content), not translated. */
+    const hashtags = [...list('ai.tags.' + d.act), ...list(r === 'mom' ? 'ai.tags.mom' : 'ai.tags.general')].filter((x, i, a) => a.indexOf(x) === i).slice(0, 5);
+    const keywords = [L('ai.kw.noun', { noun: d.noun }), L('ai.kw.showUp'), L(r === 'mom' ? 'ai.kw.mom' : 'ai.kw.fitness'), L('ai.kw.morning')];
+    return { lang: I18n.lang, hooks: uniqueHooks.slice(0, 7), hookIdx: 0, slides, captions, captionIdx: 1, ctas, ctaIdx: 0, hashtags: hashtags.join(' '), keywords: keywords.join(', '), roleLabels: roleLabels() };
   }
 
   function ideasToday(p) {
@@ -262,37 +304,38 @@ const AI = (() => {
     const recent = (p.contents || []).slice(-6).map((c) => readStory(c).noun);
     const seed = Store.state.ideaSeed++;
     Store.save();
-    const formats = ['Carousel', 'Reel', 'Story poll', 'Carousel', 'Single photo'];
+    const formats = ['carousel', 'reel', 'poll', 'carousel', 'photo'];
     const objectives = ['engagement', 'attention', 'trust', 'followers', 'monetisation'];
     const out = [];
     for (let i = 0; i < 3; i++) {
       const pl = ps[(seed + i) % ps.length];
       const idea = pl.ideas[(seed + i * 2) % pl.ideas.length];
       const obj = objectives[(seed + i) % objectives.length];
-      const balance = recent.length && recent.every((x) => x === recent[0]) ? ' You have posted a lot about ' + recent[0] + ' lately; this keeps the mix balanced.' : '';
-      out.push({ pillar: pl.name, idea, format: formats[(seed + i) % formats.length], objective: obj,
-        why: { engagement: 'Easy to answer from experience, so it starts conversations.', attention: 'Shareable and quick to get; good for reaching new people.', trust: 'Shows the real you behind the posts; deepens loyalty.', followers: 'Useful and repeatable; gives visitors a reason to follow.', monetisation: 'Shows a product category naturally in your life, which brands look for.' }[obj] + balance });
+      const balance = recent.length && recent.every((x) => x === recent[0]) ? ' ' + L('ai.idea.balance', { x: recent[0] }) : '';
+      out.push({ pillar: pl.name, idea, format: L('ai.idea.fmt.' + formats[(seed + i) % formats.length]), objective: obj, why: L('ai.idea.why.' + obj) + balance });
     }
     return out;
   }
 
+  /* kind is an id (observed, correlation, caution, hypothesis); the view shows its label. */
   function insights(p) {
     const rows = (p.metrics || []).filter((m) => Number(m.reach) > 0);
     const out = [];
     if (!rows.length) return out;
+    const pct = (x) => I18n.num(x * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
     const er = (m) => ((+m.likes || 0) + (+m.comments || 0) + (+m.shares || 0) + (+m.saves || 0)) / (+m.reach || 1);
     const byEr = rows.slice().sort((a, b) => er(b) - er(a));
-    out.push({ kind: 'Observed', text: `Highest engagement rate: “${byEr[0].title}” at ${(er(byEr[0]) * 100).toFixed(1)}%.` });
+    out.push({ kind: 'observed', text: L('ai.ins.topEr', { title: byEr[0].title, rate: pct(er(byEr[0])) }) });
     const nf = rows.slice().sort((a, b) => (+b.newFollowers || 0) - (+a.newFollowers || 0))[0];
-    if (+nf.newFollowers) out.push({ kind: 'Observed', text: `Most new followers: “${nf.title}” (+${nf.newFollowers}).` });
+    if (+nf.newFollowers) out.push({ kind: 'observed', text: L('ai.ins.topFollowers', { title: nf.title, n: +nf.newFollowers }) });
     const cm = rows.slice().sort((a, b) => (+b.comments || 0) / (+b.reach || 1) - (+a.comments || 0) / (+a.reach || 1))[0];
-    out.push({ kind: 'Observed', text: `Most conversation per person reached: “${cm.title}”.` });
+    out.push({ kind: 'observed', text: L('ai.ins.topConversation', { title: cm.title }) });
     const byPillar = {};
     rows.forEach((m) => { if (!m.pillar) return; (byPillar[m.pillar] = byPillar[m.pillar] || []).push(er(m)); });
     const pk = Object.entries(byPillar).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1]);
-    if (pk.length > 1) out.push({ kind: 'Correlation', text: `Posts in “${pk[0][0]}” have the highest average engagement (${(pk[0][1] * 100).toFixed(1)}%, ${pk[0][2]} posts). That is a correlation, not a cause.` });
-    if (rows.length < 5) out.push({ kind: 'Caution', text: `Only ${rows.length} post${rows.length > 1 ? 's' : ''} recorded. Patterns this early are mostly noise; keep recording.` });
-    else out.push({ kind: 'Hypothesis', text: 'Hypothesis to test: specific, time-stamped hooks get more saves than question hooks. Try both on similar posts.' });
+    if (pk.length > 1) out.push({ kind: 'correlation', text: L('ai.ins.pillar', { pillar: pk[0][0], rate: pct(pk[0][1]), n: pk[0][2] }) });
+    if (rows.length < 5) out.push({ kind: 'caution', text: L('ai.ins.few', { n: rows.length }) });
+    else out.push({ kind: 'hypothesis', text: L('ai.ins.hypothesis') });
     return out;
   }
 
@@ -303,7 +346,8 @@ const AI = (() => {
     angles: (p, c) => call(() => angles(p, c)),
     content: (p, c, a, info) => call(() => content(p, c, a, info)),
     ideasToday: (p) => call(() => ideasToday(p)),
-    insights, pillars, ROLE_LABEL,
+    insights, pillars,
+    get ROLE_LABEL() { return roleLabels(); },
     sync: { strategy },
   };
 })();

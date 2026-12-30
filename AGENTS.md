@@ -21,6 +21,16 @@ No build step, no dependencies, no network. Plain HTML, CSS and JavaScript: clas
 - `js/speech.js`: adds a mic button to every text field after each render (Web Speech API).
 - `js/util.js`: escaping (`U.esc`; always escape user text in templates), form field helpers, toasts.
 
+## Languages (i18n)
+
+- `js/i18n.js` loads first. `L('key', params)` returns plain text; `LH('key', params)` returns HTML with params escaped (the dictionary string itself is trusted markup). `I18n.date/num/weekdays` format for the active locale; `I18n.set(code)` saves the choice and re-renders. Romanian is the default; there is no browser detection.
+- Dictionaries: `js/i18n/ro.js` and `js/i18n/en.js`. A value is a string with `{param}`s, a plural object (`{ one, few, other }`, picked by `params.n`), or an array/object for data (demo creator, sample story, idea lists). Missing keys fall back to English and warn once in the console on localhost.
+- Never hard-code user-facing text: add a key to **both** dictionaries, then run `node scripts/i18n-check.js` (it must print OK).
+- Store ids, not labels (look categories, strategy section changes, insight kinds). Data names (fonts categories, pairings, palettes, styles, starter looks, formats) are getters that read the dictionary.
+- The mock AI writes in `I18n.lang` and stamps generated content with `lang`. A real server call must send the language and ask the model to write natively in it, not translate.
+- Romanian: use comma-below **ș ț Ș Ț** (U+0219, U+021B, U+0218, U+021A), never cedilla ş ţ; Romanian quotes „…”; informal "tu". Hashtags go without diacritics, as Romanian creators write them.
+- Add a language: copy `en.js` to `xx.js`, call `I18n.add('xx', { name, locale, speech }, {...})`, list its plural forms in `scripts/i18n-check.js`, and add the `<script>` tag to `index.html`. Check that the fonts cover its letters.
+
 ## Naming
 
 A post style is called a **Look** in the UI. In code it is still `designSystems` / `dsId` / `ds`.
@@ -28,5 +38,5 @@ A post style is called a **Look** in the UI. In code it is still `designSystems`
 ## Conventions
 
 - Keep it dependency-free and offline.
-- Sample data is fictional ("Maya Lind"); do not add real personal data.
-- Check light and dark themes and a 390 px wide screen after UI changes.
+- Sample data is fictional ("Ilinca Pavel" in Romanian, "Maya Lind" in English); do not add real personal data.
+- Check light and dark themes, both languages, and a 390 px wide screen after UI changes (Romanian strings run longer).
