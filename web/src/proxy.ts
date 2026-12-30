@@ -51,6 +51,7 @@ export async function proxy(request: NextRequest) {
     if (signedIn && !isEmailAllowed(email, process.env.ALLOWED_EMAILS)) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
       signedIn = false;
+      if (isApi(path)) return finish(NextResponse.json({ error: 'forbidden' }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } }));
       if (!isPublic(path)) return finish(redirectTo(request, '/login?error=not_allowed'));
     }
   }

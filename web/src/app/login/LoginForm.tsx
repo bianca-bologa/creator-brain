@@ -11,6 +11,8 @@ type Labels = {
 export function LoginForm({ labels, next }: { labels: Labels; next: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(requestMagicLink, null);
   const [reset, setReset] = useState(0);
+  /* Controlled, because React resets uncontrolled fields after a form action: keep what was typed on errors. */
+  const [email, setEmail] = useState('');
   const sent = state?.ok && reset === 0;
 
   if (sent) {
@@ -29,7 +31,7 @@ export function LoginForm({ labels, next }: { labels: Labels; next: string }) {
       <input type="hidden" name="next" value={next} />
       <div className="field">
         <label htmlFor="email">{labels.email}</label>
-        <input id="email" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+        <input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
           required maxLength={254} placeholder={labels.placeholder} aria-invalid={error ? true : undefined} aria-describedby={error ? 'email-err' : undefined} />
         {error ? <p className="field-error" id="email-err" role="alert">{error}</p> : null}
       </div>

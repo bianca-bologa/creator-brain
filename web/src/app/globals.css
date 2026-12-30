@@ -442,7 +442,7 @@ output { font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 4
 .auth-foot { text-align: center; font-size: 12.5px; color: var(--ink-2); }
 .sent-ico { width: 48px; height: 48px; border-radius: 14px; background: var(--ok-soft); color: var(--ok); display: grid; place-items: center; margin-bottom: 14px; }
 .sent-ico .ico { width: 24px; height: 24px; }
-@media (max-width: 600px) { .auth-card { padding: 22px 18px; border-radius: 14px; } .auth-card h1 { font-size: 26px; } }
+@media (max-width: 600px) { .auth-main { place-items: start center; padding-top: 6vh; } .auth-card { padding: 22px 18px; border-radius: 14px; } .auth-card h1 { font-size: 26px; } }
 @media (max-width: 900px) { .auth-top .theme-switch span { width: 44px; height: 40px; } .auth-top .lang-switch select { height: 44px; } }
 
 /* Project cards */
@@ -461,3 +461,7 @@ a.card:hover { border-color: var(--ink-2); }
 .job.done { background: var(--ok-soft); border-color: transparent; }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--ink-2); margin-right: 6px; vertical-align: middle; }
 .dot.on { background: var(--ok); } .dot.off { background: var(--warn); }
+ul.project-grid { list-style: none; padding: 0; margin: 0; }
+ul.project-grid > li.card { margin: 0; }
+dialog { outline: none; }
+@media (max-width: 900px) { .shell { grid-template-rows: auto 1fr; align-content: start; } }

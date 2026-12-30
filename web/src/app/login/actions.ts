@@ -16,6 +16,7 @@ export async function requestMagicLink(_prev: LoginState, form: FormData): Promi
     return { ok: false, error: 'config' };
   }
   const next = safeNext(form.get('next'));
-  const redirectTo = `${base}/auth/callback${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`;
+  /* Always has a query string, so the email template can append &token_hash=… to {{ .RedirectTo }}. */
+  const redirectTo = `${base}/auth/callback?next=${encodeURIComponent(next)}`;
   return sendMagicLink({ email: form.get('email'), allowlist: allowedEmailsRaw(), redirectTo, client: createSupabaseServerClient });
 }
