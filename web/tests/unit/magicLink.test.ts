@@ -38,4 +38,21 @@ describe('safeNext', () => {
     expect(safeNext('/projects/new?x=1')).toBe('/projects/new?x=1');
     for (const bad of ['//evil.com', '/\\evil.com', 'https://evil.com', 'javascript:alert(1)', '/login', '/auth/callback', '/a\r\nSet-Cookie: x', null, 5]) expect(safeNext(bad)).toBe('/');
   });
+
+  it('refuses control characters and backslashes, which URL parsing strips or turns into "/"', () => {
+    /* new URL('/\t/evil.com', base) is https://evil.com/: the TAB is removed and "//" makes it protocol-relative. */
+    for (const bad of ['/\t/evil.com', '\t//evil.com', '/\x00/evil.com', '/\x7f/evil.com', '/\\evil', '/a\\b', '///evil', '/.//evil.com', '/\n/evil.com', 'https://evil', ' /x', '/' + 'a'.repeat(600)]) {
+      expect(safeNext(bad), JSON.stringify(bad)).toBe('/');
+    }
+  });
+
+  it('keeps encoded characters encoded, so the result stays on this site', () => {
+    const r = safeNext('/%09/evil.com');
+    expect(r).toBe('/%09/evil.com');
+    expect(new URL(r, 'https://app.example').origin).toBe('https://app.example');
+    expect(safeNext('/ok?x=1#y')).toBe('/ok?x=1#y');
+    expect(safeNext('/a/../settings')).toBe('/settings');
+    expect(safeNext('/a/../login')).toBe('/');
+  });
 });
+

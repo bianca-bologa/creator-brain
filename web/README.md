@@ -155,7 +155,7 @@ tests/unit/, tests/e2e/   Vitest, Playwright
 ```
 
 - **Data access goes through `src/server/repositories/`.** Repositories are called by Server Components, server actions and `/api/v1` route handlers alike, so a native app gets the same logic. Each repository validates input with zod and filters on the user in addition to RLS.
-- **The AI boundary is `src/server/ai/`.** Calls like `AI.strategy(…)` mirror `prototype/js/ai.js`, but each one enqueues a job. Poll its status with `GET /api/v1/ai-jobs/:id` (or the `useAiJob` hook and `AiJobStatus` component).
+- **The AI boundary is `src/server/ai/`.** Calls like `AI.strategy(…)` mirror `prototype/js/ai.js`, but each one enqueues a job: only its kind and ids, since the worker reads the input from the owner's rows (there is no endpoint to enqueue a job with an input). Poll its status with `GET /api/v1/ai-jobs/:id` (or the `useAiJob` hook and `AiJobStatus` component).
 - **Languages.** Romanian is the default, written without diacritics, and English is second. Add every key to both `src/i18n/messages/en.ts` and `ro.ts`; `npm test` checks that both have the same keys and placeholders, all plural forms, and no diacritics in Romanian.
 
 ## Security notes

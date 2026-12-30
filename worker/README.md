@@ -56,9 +56,13 @@ npm run typecheck
 
 The worker uses a **Supabase secret key** (`sb_secret_…`, or the legacy `service_role` key) that exists only in `worker/.env` on this Mac. Never put it in Vercel, in `web/.env*`, or anywhere in the browser.
 
-- **What the database allows.** Only this identity can execute `claim_ai_job`, `complete_ai_job`, `fail_ai_job` and `worker_heartbeat`. Users can only insert a job (a few columns) and read their own jobs. They can never write a status or a result.
-- **Trade-off.** A secret key bypasses Row Level Security, so if this Mac were compromised the key could read every row and photo. The worker limits what it does with it: it only calls those four functions and downloads photos whose path starts with the job owner's id.
+- **What the database allows.** Only this identity can execute `claim_ai_job`, `complete_ai_job`, `fail_ai_job` and `worker_heartbeat`. Users can only insert a job (kind, project, post and language) and read their own jobs. They can never write the input, a status or a result.
+- **Trade-off.** A secret key bypasses Row Level Security, so if this Mac were compromised the key could read every row and photo. The worker limits what it does with it: it calls those four functions, reads the job owner's project, approved strategy, post, looks and media rows (every query filters on the job's `user_id`), and downloads only photos whose stored path is exactly `<user_id>/<project_id>/<post_id>/<media_id>.<ext>` for that job.
 - **The stricter alternative.** You could give the worker a dedicated Postgres login role with `EXECUTE` on those four functions only, connecting directly to Postgres. That role could not download photos from Storage, though, which needs a Storage API key. With a single owner, the secret key on a trusted machine is the simpler choice. Rotate it in the Supabase dashboard if the Mac is lost (Project Settings > API Keys).
+
+## Where a job's input comes from
+
+The `input` column of a job is ignored. `src/jobInput.ts` builds the input from the database for the job's user: the project (`followups`, `strategy`; the strategy is dated by the job's creation day), plus for the post jobs the approved strategy, the post (which must be in the job's project), its media, recent posts and the post's look. Photo paths come from the media rows and must match the exact shape above, with no `%`, `?`, `#`, backslash or dot segments; anything else fails the job as `media_not_owned` before any download, in mock mode too. Angles results carry the story they were written for (`basis.story`), so the app can tell when the story changed since.
 
 ## What the model can and cannot do (prompt-injection hardening)
 
@@ -83,7 +87,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose \
 ## Retries, timeouts and when the Mac is off
 
 - **Retries.** A failed attempt is retried with backoff (30 s, 2 min, 8 min, up to 30 min). A subscription rate limit waits 15 min or more. After 3 attempts (`max_attempts`) the job fails and the app shows an error with retry.
-- **Permanent failures.** Invalid input, a photo outside the owner's folder, a missing or oversized photo, or a missing CLI fail at once.
+- **Permanent failures.** Invalid input (a missing or foreign project or post, stored data off the contract), a photo path that is not exactly the photo's place in the post's folder, a missing or oversized photo, or a missing CLI fail at once.
 - **Timeouts.** A job that runs longer than `JOB_TIMEOUT_MS` is killed and retried.
 - **Shutdown.** On SIGTERM or Ctrl-C the worker stops claiming and gives running jobs `SHUTDOWN_GRACE_MS` to finish. It then aborts them, and they are requeued.
 - **If the Mac is off, asleep or the worker stopped:** nothing is lost. New jobs wait in `ai_jobs` with status `queued`. The worker sends a heartbeat every 30 s; after two minutes without one, the app says the AI computer seems to be off and the job will run when it is back. Jobs left `running` by a worker that died are requeued automatically after `JOB_TIMEOUT_MS` + 2 min.
@@ -119,13 +123,14 @@ Stop or remove it with `launchctl bootout gui/$(id -u)/com.creatorbrain.worker`.
 | `src/process.ts` | One job: validate, load photos, run, validate, strip diacritics, complete or fail |
 | `src/claude.ts` | CLI arguments, isolated spawn, stream-json parsing, timeout |
 | `src/prompts.ts` | Fixed system prompts and the untrusted-data user message |
-| `src/images.ts` | Owner-path check, file signature check, size cap |
+| `src/jobInput.ts` | Builds each job's input from the owner's rows (never from the job's `input`); checks ownership and photo paths |
+| `src/images.ts` | Exact photo-path check, file signature check, size cap |
 | `src/mock.ts` | `AI_MODE=mock` results |
 | `src/mockStrategy.ts` | Mock follow-up questions and strategy built from the creator's answers (ported from `prototype/js/ai.js`) |
 | `src/mockText.ts` | Romanian and English text for the mock strategy |
 | `src/mockContent.ts` | Mock image analysis (says plainly it did not look at the photos), angles and generated content, built from the story (ported from `prototype/js/ai.js`) |
 | `src/mockContentText.ts` | Romanian and English text for the mock content |
 | `src/checks.ts` | Checks the schema cannot express: every photo analysed once, exactly one slide per photo in order, one caption of each kind, no repeated slide text; corrects slide roles, slide 1 = first hook, hashtag spelling |
-| `src/queue.ts` | Supabase calls (the four worker functions and photo download) |
+| `src/queue.ts` | Supabase calls (the four worker functions, the owner-filtered reads for `jobInput.ts`, and photo download) |
 | `src/contract.ts` | Re-exports the shared contract from `web/src/shared/ai` |
 | `launchd/` | LaunchAgent template |

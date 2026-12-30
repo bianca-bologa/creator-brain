@@ -1,24 +1,23 @@
 /* The AI steps of a post, in order: photo analysis (image_analysis) -> angles -> generated content (generate).
    Each step enqueues a job for the worker and, once it is done, applies its result to the post exactly once (the
-   post remembers which job it applied). Inputs are built here from stored data (the creator's answers, the approved
-   strategy, the story, the photos' storage paths), never from what the browser sends. */
+   post remembers which job it applied). A job is only its kind and ids (project, post): the worker reads the
+   creator's answers, the approved strategy, the story, the chosen angle and look and the photos from the owner's
+   rows itself (worker/src/jobInput.ts), so neither the browser nor a direct insert into ai_jobs can choose what it
+   reads. This module decides when a step runs and applies what comes back. */
 import 'server-only';
-import { strategySummary } from '@/lib/strategy';
-import { AnglesResult, ImageAnalysisResult, type JobInput, type Lang, type MediaRef } from '@/shared/ai/schemas';
+import { AnglesResult, ImageAnalysisResult, type Lang } from '@/shared/ai/schemas';
 import { isImageType, mediaChanged as mediaChangedFn, normaliseHashtags } from '@/lib/content';
 import { applyToAll } from '@/lib/editor';
 import { AI } from '../ai';
 import type { AuthedContext } from '../auth/session';
-import { getAiJobInput, type AiJobView } from '../repositories/aiJobs';
+import type { AiJobView } from '../repositories/aiJobs';
 import { RepoError } from '../repositories/errors';
-import { getProject } from '../repositories/projects';
 import {
-  applyGenerateJob, getContent, latestContentJob, listContent, listGenerated, listMedia, selectOption, setMediaAnalysis, updateContent, updateSlideStyle, updateSlideText, updateText,
+  applyGenerateJob, getContent, latestContentJob, listGenerated, listMedia, selectOption, setMediaAnalysis, updateContent, updateSlideStyle, updateSlideText, updateText,
   type Angle, type ContentView, type Generated, type MediaView,
 } from '../repositories/content';
 import { AnglesRun, GenerateRun, GeneratedEdit } from '../validation/content';
 import { effectiveLook, lookContext, withUrls, type LookContext, type MediaItem } from './content';
-import { projectContext } from './projectContext';
 import { approvedStrategy } from './strategy';
 
 const active = (j: AiJobView | null): boolean => !!j && (j.status === 'queued' || j.status === 'running');
@@ -26,12 +25,9 @@ const active = (j: AiJobView | null): boolean => !!j && (j.status === 'queued' |
 /** Photos the AI looks at, in slide order. Videos are kept for a later phase. */
 export const imagesOf = (media: MediaView[]) => media.filter((m) => m.kind === 'image').sort((a, b) => a.position - b.position);
 
-/** What the model gets for a photo: the browser-made preview (orientation applied, small), else the original. */
-export function mediaRef(m: MediaView): MediaRef | null {
-  if (m.kind !== 'image') return null;
-  if (m.previewPath) return { mediaId: m.id, storagePath: m.previewPath, mimeType: 'image/jpeg' };
-  return isImageType(m.mimeType) ? { mediaId: m.id, storagePath: m.storagePath, mimeType: m.mimeType } : null;
-}
+/** A photo the AI can look at: it has a browser-made preview, or the original is a type the model reads. The worker
+    applies the same rule to the stored rows. */
+export const analysable = (m: MediaView) => m.kind === 'image' && (!!m.previewPath || isImageType(m.mimeType));
 
 /* ---------- applying finished jobs ---------- */
 
@@ -55,9 +51,9 @@ async function applyAngles(ctx: AuthedContext, c: ContentView, job: AiJobView | 
   if (!job || job.status !== 'done' || !job.result || c.anglesJobId === job.id) return c;
   const r = AnglesResult.safeParse(job.result.data);
   if (!r.success) return c;
-  /* Angles written for a story that was changed since are stale (the change cleared the old ones): not applied. */
-  const input = await getAiJobInput(ctx.db, ctx.user.id, job.id);
-  const asked = (input as { story?: { story?: unknown } } | null)?.story?.story;
+  /* Angles written for a story that was changed since are stale (the change cleared the old ones): not applied. The
+     worker reports the story it read (written only by the worker, like the result). */
+  const asked = job.result.basis?.story;
   if (typeof asked !== 'string' || asked.trim() !== c.story.story.trim()) return c;
   return updateContent(ctx.db, ctx.user.id, c.id, { angles: r.data.angles, anglesJobId: job.id });
 }
@@ -115,28 +111,16 @@ export async function runAngles(ctx: AuthedContext, contentId: string, input: un
   if (content.angles.length && !opts.force) return { stage: 'ready' };
   if (gJob?.status === 'error' && content.anglesJobId !== gJob.id && !opts.force && !opts.retryAnalysis && !opts.skipAnalysis) return { stage: 'angles', job: gJob };
 
-  const pending = imagesOf(media).filter((m) => !m.analysis).map(mediaRef).filter((r): r is MediaRef => !!r);
+  const pending = imagesOf(media).filter((m) => !m.analysis && analysable(m));
   if (pending.length && !opts.skipAnalysis) {
     if (aJob && active(aJob)) return { stage: 'analysis', job: aJob };
     const failed = aJob?.status === 'error' && content.analysisJobId !== aJob.id;
     if (aJob && failed && !opts.retryAnalysis) return { stage: 'analysis', job: aJob };
-    const job = await AI.imageAnalysis(ctx, { projectId: content.projectId, contentProjectId: content.id, lang }, { media: pending.slice(0, 10) });
+    const job = await AI.imageAnalysis(ctx, { projectId: content.projectId, contentProjectId: content.id, lang });
     return { stage: 'analysis', job };
   }
-  const job = await AI.angles(ctx, { projectId: content.projectId, contentProjectId: content.id, lang }, await anglesInput(ctx, content, media));
+  const job = await AI.angles(ctx, { projectId: content.projectId, contentProjectId: content.id, lang });
   return { stage: 'angles', job };
-}
-
-async function anglesInput(ctx: AuthedContext, c: ContentView, media: MediaView[]): Promise<JobInput<'angles'>> {
-  const [project, strat, others] = await Promise.all([getProject(ctx.db, ctx.user.id, c.projectId), approvedStrategy(ctx, c.projectId), listContent(ctx.db, ctx.user.id, c.projectId, 30)]);
-  return {
-    project: projectContext(project),
-    strategy: strat.approved ? strategySummary(strat.approved.doc) : null,
-    format: c.format,
-    story: c.story,
-    imageSummaries: imagesOf(media).flatMap((m) => (m.analysis ? [m.analysis.summary.slice(0, 400)] : [])).slice(0, 10),
-    recent: others.filter((o) => o.id !== c.id && o.chosenAngle).slice(0, 5).map((o) => ({ title: o.title.slice(0, 160), approach: o.chosenAngle!.approach })),
-  };
 }
 
 /* ---------- generate ---------- */
@@ -150,37 +134,23 @@ export async function startGenerate(ctx: AuthedContext, contentId: string, input
   const lc = await lookContext(ctx, c0.projectId);
   if (run.lookId && !lc.looks.some((l) => l.id === run.lookId)) throw new RepoError('not_found', 'look');
   const c = await updateContent(ctx.db, ctx.user.id, c0.id, { chosenAngle: angle, lookId: run.lookId });
-  return queueGenerate(ctx, c, lc, lang);
+  return queueGenerate(ctx, c, lang);
 }
 
 /** "Regenerate all": the same angle and look again. */
 export async function regenerate(ctx: AuthedContext, contentId: string, lang: Lang): Promise<AiJobView> {
   const c = await getContent(ctx.db, ctx.user.id, contentId);
   if (!c.chosenAngle) throw new RepoError('conflict', 'no angle');
-  return queueGenerate(ctx, c, await lookContext(ctx, c.projectId), lang);
+  return queueGenerate(ctx, c, lang);
 }
 
-async function queueGenerate(ctx: AuthedContext, c: ContentView, lc: LookContext, lang: Lang): Promise<AiJobView> {
+/** The worker reads the chosen angle, the look and the photos (in slide order) from the post when it runs. */
+async function queueGenerate(ctx: AuthedContext, c: ContentView, lang: Lang): Promise<AiJobView> {
   const last = await latestContentJob(ctx.db, ctx.user.id, c.id, 'generate');
   if (last && active(last)) return last;
   const media = await listMedia(ctx.db, ctx.user.id, c.id);
-  const images = imagesOf(media);
-  const refs = images.map(mediaRef).filter((r): r is MediaRef => !!r);
-  if (!refs.length) throw new RepoError('conflict', 'no photos');
-  const [project, strat] = await Promise.all([getProject(ctx.db, ctx.user.id, c.projectId), approvedStrategy(ctx, c.projectId)]);
-  const a = c.chosenAngle!;
-  const input: JobInput<'generate'> = {
-    project: projectContext(project),
-    strategy: strat.approved ? strategySummary(strat.approved.doc) : null,
-    format: c.format,
-    story: c.story,
-    angle: { name: a.name, approach: a.approach, objective: a.objective, line: a.line, why: a.why },
-    lookName: effectiveLook(lc, c.lookId).name,
-    media: refs,
-    imageSummaries: images.flatMap((m) => (m.analysis ? [{ mediaId: m.id, summary: m.analysis.summary.slice(0, 400), calmArea: m.analysis.calmArea, cautions: m.analysis.cautions }] : [])),
-    videos: media.length - images.length,
-  };
-  return AI.content(ctx, { projectId: c.projectId, contentProjectId: c.id, lang }, input);
+  if (!imagesOf(media).some(analysable)) throw new RepoError('conflict', 'no photos');
+  return AI.content(ctx, { projectId: c.projectId, contentProjectId: c.id, lang });
 }
 
 /* ---------- the generated content screen ---------- */

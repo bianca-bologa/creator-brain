@@ -1,10 +1,12 @@
-/* AI jobs: the app's only way to "call" the AI. It enqueues a job with validated input and reads the result, which
-   the worker (worker/) writes. Users can never set status or result (column grants + RLS in the migration). */
+/* AI jobs: the app's only way to "call" the AI. A job is only a kind and the ids it is for (project, post): the
+   worker (worker/) reads everything else from the owner's rows, so nothing the browser or this code sends can steer
+   what it reads. The app reads the result, which only the worker writes. Users can never set input, status or result
+   (column grants + RLS in the migrations). */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { INPUT_SCHEMAS, JobKind, Lang, RESULT_SCHEMAS, ResultEnvelope, type JobKind as Kind } from '@/shared/ai/schemas';
-import type { AiJobRow, Database, Json } from '@/types/db';
+import { JobKind, Lang, RESULT_SCHEMAS, ResultEnvelope, type JobKind as Kind } from '@/shared/ai/schemas';
+import type { AiJobRow, Database } from '@/types/db';
 import { Uuid } from '../validation/common';
 import { RepoError, fromPostgrest } from './errors';
 
@@ -15,8 +17,7 @@ export const EnqueueRequest = z.object({
   projectId: Uuid,
   contentProjectId: Uuid.nullable().default(null),
   lang: Lang,
-  input: z.unknown(),
-});
+}).strict();
 
 /** A job as the UI sees it: no worker internals, the result validated against the contract. */
 export type AiJobView = {
@@ -48,9 +49,8 @@ export function toView(row: Pick<AiJobRow, 'id' | 'kind' | 'status' | 'lang' | '
 export async function enqueueAiJob(db: Db, userId: string, request: unknown): Promise<AiJobView> {
   Uuid.parse(userId);
   const r = EnqueueRequest.parse(request);
-  const input = INPUT_SCHEMAS[r.kind].parse(r.input);
   const { data, error } = await db.from('ai_jobs')
-    .insert({ project_id: r.projectId, content_project_id: r.contentProjectId, kind: r.kind, lang: r.lang, input: input as Json })
+    .insert({ project_id: r.projectId, content_project_id: r.contentProjectId, kind: r.kind, lang: r.lang })
     .select(VIEW_COLUMNS).single();
   if (error) throw fromPostgrest(error);
   return toView(data as AiJobRow);
@@ -83,13 +83,4 @@ export async function latestAiJob(db: Db, userId: string, projectId: string, kin
   if (error) throw fromPostgrest(error);
   const row = (data as AiJobRow[] | null)?.[0];
   return row ? toView(row) : null;
-}
-
-/** A job's stored input (to check what a finished job was asked), or null. */
-export async function getAiJobInput(db: Db, userId: string, jobId: string): Promise<unknown> {
-  const id = Uuid.safeParse(jobId);
-  if (!id.success) throw new RepoError('not_found');
-  const { data, error } = await db.from('ai_jobs').select('input').eq('user_id', Uuid.parse(userId)).eq('id', id.data).maybeSingle();
-  if (error) throw fromPostgrest(error);
-  return (data as { input?: unknown } | null)?.input ?? null;
 }

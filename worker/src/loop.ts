@@ -5,7 +5,7 @@ import { processJob, type Deps } from './process.ts';
 import type { WorkerQueue } from './queue.ts';
 
 export type LoopOptions = {
-  queue: WorkerQueue; deps: Omit<Deps, 'queue' | 'download' | 'signal'>; log: Logger;
+  queue: WorkerQueue; deps: Omit<Deps, 'queue' | 'rows' | 'download' | 'signal'>; log: Logger;
   concurrency: number; pollMs: number; staleAfterSeconds: number; graceMs: number; version: string; once?: boolean;
 };
 
@@ -31,7 +31,7 @@ export function startLoop(o: LoopOptions) {
       try { job = await o.queue.claim(o.staleAfterSeconds); } catch { o.log.warn('claim.failed'); }
       if (job) {
         o.log.info('job.claimed', { jobId: job.id, kind: job.kind, attempt: job.attempts });
-        const p: Promise<unknown> = processJob(job, { ...o.deps, queue: o.queue, download: o.queue.download, signal: abort.signal })
+        const p: Promise<unknown> = processJob(job, { ...o.deps, queue: o.queue, rows: o.queue, download: o.queue.download, signal: abort.signal })
           .finally(() => running.delete(p));
         running.add(p);
         continue;

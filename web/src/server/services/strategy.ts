@@ -2,7 +2,6 @@
    edit a section, approve (a new version; the previous one is archived), and the version history.
    Callers are Server Components, server actions and /api/v1 handlers; data access goes through the repositories. */
 import 'server-only';
-import { todayIso } from '@/lib/onboarding';
 import { changedSections, docFromResult, type HistoryEntry, type StrategyDoc } from '@/lib/strategy';
 import { StrategyResult, type Lang } from '@/shared/ai/schemas';
 import type { ProjectRow } from '@/types/db';
@@ -13,7 +12,6 @@ import { RepoError } from '../repositories/errors';
 import { getProject, updateProject } from '../repositories/projects';
 import { approveStrategyVersion, createDraft, listStrategies, updateDraft, type StrategyView } from '../repositories/strategies';
 import { SectionEdit } from '../validation/strategy';
-import { projectContext } from './projectContext';
 
 
 export type StrategyState = {
@@ -70,15 +68,15 @@ export async function loadStrategy(ctx: AuthedContext, projectId: string): Promi
 }
 
 /**
- * Enqueues a strategy job from the saved answers. A job that is still waiting or running is reused, so a double
- * tap or a reload never queues the same work twice.
+ * Enqueues a strategy job; the worker reads the saved answers and dates it by the job's creation day. A job that is
+ * still waiting or running is reused, so a double tap or a reload never queues the same work twice.
  */
-export async function generateStrategy(ctx: AuthedContext, projectId: string, lang: Lang, now = new Date()): Promise<AiJobView> {
+export async function generateStrategy(ctx: AuthedContext, projectId: string, lang: Lang): Promise<AiJobView> {
   const project = await getProject(ctx.db, ctx.user.id, projectId);
   if (!project.name || !project.creator_name) throw new RepoError('conflict', 'onboarding incomplete');
   const last = await latestAiJob(ctx.db, ctx.user.id, project.id, 'strategy');
   if (last && (last.status === 'queued' || last.status === 'running')) return last;
-  return AI.strategy(ctx, { projectId: project.id, lang }, { project: projectContext(project), today: todayIso(now) });
+  return AI.strategy(ctx, { projectId: project.id, lang });
 }
 
 /** Saves one edited section into the draft; editing an approved strategy starts a new draft from it. */

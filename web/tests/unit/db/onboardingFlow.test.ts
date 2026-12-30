@@ -13,6 +13,7 @@ import { loadFollowups, requestFollowups, saveDraft, submitStep } from '@/server
 import { approveDraft, editSection, generateStrategy, loadStrategy } from '@/server/services/strategy';
 import type { Database } from '@/types/db';
 import { createFakeSupabase, fakeToken } from '../../support/fakeSupabase';
+import { workerInputs } from '../../support/workerInput';
 
 const A = { id: '11111111-1111-4111-8111-111111111111', email: 'a@example.com' };
 const B = { id: '22222222-2222-4222-8222-222222222222', email: 'b@example.com' };
@@ -27,6 +28,7 @@ const client = (key: string, token?: string) => createClient<Database>(url, key,
   global: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
 });
 let ctxA: AuthedContext, ctxB: AuthedContext, worker: SupabaseClient;
+let buildInput: ReturnType<typeof workerInputs>;
 
 /* One server render as Next.js runs it: identical GET requests are memoized, so a re-read after a write would see
    the first answer unless the query differs. */
@@ -52,17 +54,21 @@ beforeAll(async () => {
   ctxA = { db: client('sb_publishable_test_only_0000', fakeToken(A)), user: A };
   ctxB = { db: client('sb_publishable_test_only_0000', fakeToken(B)), user: B };
   worker = createClient(url, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+  buildInput = workerInputs(url, SERVICE);
 });
 afterAll(async () => { server?.close(); await fake?.close(); });
 
-/** Plays the worker: claims the next job and completes it with `data` (mock envelope). */
+type Claimed = Parameters<typeof buildInput>[0] & { id: string; lang: 'ro' | 'en'; input: unknown };
+/** Plays the worker: claims the next job, builds its input as the worker does, completes it with `data` (mock envelope). */
 async function workerCompletes(data: (input: Record<string, unknown>) => Record<string, unknown>) {
   const { data: claimed, error } = await worker.rpc('claim_ai_job', { p_worker: 'test-mac', p_stale_after_seconds: 900 });
   expect(error).toBeNull();
-  const job = (claimed as { id: string; input: Record<string, unknown>; lang: 'ro' | 'en' }[])[0]!;
-  const done = await worker.rpc('complete_ai_job', { p_id: job.id, p_worker: 'test-mac', p_result: { mode: 'mock', model: null, lang: job.lang, data: data(job.input) } });
+  const job = (claimed as Claimed[])[0]!;
+  expect(job.input).toEqual({}); // the app enqueues ids only
+  const input = (await buildInput(job)).input as Record<string, unknown>;
+  const done = await worker.rpc('complete_ai_job', { p_id: job.id, p_worker: 'test-mac', p_result: { mode: 'mock', model: null, lang: job.lang, data: data(input) } });
   expect(done.data).toBe(true);
-  return job;
+  return { ...job, input };
 }
 async function workerFails(code: string) {
   const { data: claimed } = await worker.rpc('claim_ai_job', { p_worker: 'test-mac', p_stale_after_seconds: 900 });
@@ -134,19 +140,19 @@ describe('step 5: AI follow-up questions', () => {
 
 describe('step 6: the strategy and its versions', () => {
   it('a failed job is shown with its error and a retry queues a new one', async () => {
-    const job = await generateStrategy(ctxA, projectId, 'ro', NOW);
+    const job = await generateStrategy(ctxA, projectId, 'ro');
     expect(job.status).toBe('queued');
     await workerFails('timeout');
     const s = await loadStrategy(ctxA, projectId);
     expect(s.job).toMatchObject({ id: job.id, status: 'error' });
     expect(s.draft).toBeNull();
-    const retry = await generateStrategy(ctxA, projectId, 'ro', NOW);
+    const retry = await generateStrategy(ctxA, projectId, 'ro');
     expect(retry.id).not.toBe(job.id);
   });
 
   it('applies the finished job to a draft exactly once, with the creator data as input', async () => {
     const claimed = await workerCompletes(() => strategyResult('Ilinca e o mama care alearga.'));
-    expect(claimed.input).toMatchObject({ today: '2026-12-30', project: { profile: { refuse: 'Fetele copiilor' }, followupAnswers: [{ question: 'Ce nu arati niciodata?', answer: 'Fetele copiilor' }] } });
+    expect(claimed.input).toMatchObject({ today: String(claimed.created_at).slice(0, 10), project: { profile: { refuse: 'Fetele copiilor' }, followupAnswers: [{ question: 'Ce nu arati niciodata?', answer: 'Fetele copiilor' }] } });
     /* Two renders at once (a refresh racing a prefetch): one writes, the other loses the race; both show the draft,
        even though each render memoizes its GET requests. */
     const [r1, r2] = await Promise.all([loadStrategy(renderCtx(), projectId), loadStrategy(renderCtx(), projectId)]);
@@ -189,7 +195,7 @@ describe('step 6: the strategy and its versions', () => {
     let s = await loadStrategy(ctxA, projectId);
     expect(s.draft).toMatchObject({ version: 2, source: 'edited' });
     expect(s.approved).toMatchObject({ version: 1 });
-    await generateStrategy(ctxA, projectId, 'ro', NOW);
+    await generateStrategy(ctxA, projectId, 'ro');
     await workerCompletes(() => strategyResult('Pozitionare noua.'));
     s = await loadStrategy(ctxA, projectId);
     expect(s.draft).toMatchObject({ version: 2, source: 'mock' });

@@ -50,26 +50,31 @@ describe('projects repository', () => {
   });
 });
 
-const project = {
-  info: { name: 'IG', creatorName: 'Ilinca', platform: 'instagram', followers: 690, country: 'RO', primaryLanguage: 'ro', accountStatus: 'growing' },
-  profile: { enjoy: 'alerg' }, audience: {}, objectives: {}, extra: '',
-};
-
 describe('ai jobs repository', () => {
-  it('validates the input against the shared contract before enqueueing', async () => {
+  it('enqueues a kind and ids only; an input is refused, never stored', async () => {
     const row = { id: P, kind: 'followups', status: 'queued', lang: 'ro', created_at: 'now', finished_at: null, attempts: 0, error: null, result: null };
     const { db, calls } = mockDb({ ai_jobs: ok(row) });
-    const job = await enqueueAiJob(db, U, { kind: 'followups', projectId: P, lang: 'ro', input: { project } });
+    const job = await enqueueAiJob(db, U, { kind: 'followups', projectId: P, lang: 'ro' });
     expect(job.status).toBe('queued');
     const inserted = opsOf(calls[0], 'insert')[0]?.[0] as Record<string, unknown>;
-    expect(Object.keys(inserted).sort()).toEqual(['content_project_id', 'input', 'kind', 'lang', 'project_id']);
-    await expect(enqueueAiJob(db, U, { kind: 'followups', projectId: P, lang: 'ro', input: { project: { info: {} } } })).rejects.toBeInstanceOf(ZodError);
-    await expect(enqueueAiJob(db, U, { kind: 'hack', projectId: P, lang: 'ro', input: {} })).rejects.toBeInstanceOf(ZodError);
+    expect(Object.keys(inserted).sort()).toEqual(['content_project_id', 'kind', 'lang', 'project_id']);
+    await expect(enqueueAiJob(db, U, { kind: 'image_analysis', projectId: P, contentProjectId: P, lang: 'ro', input: { media: [{ storagePath: 'x' }] } })).rejects.toBeInstanceOf(ZodError);
+    await expect(enqueueAiJob(db, U, { kind: 'hack', projectId: P, lang: 'ro' })).rejects.toBeInstanceOf(ZodError);
+    await expect(enqueueAiJob(db, U, { kind: 'angles', projectId: '../x', lang: 'ro' })).rejects.toBeInstanceOf(ZodError);
+    expect(calls).toHaveLength(1);
   });
 
-  it('maps the per-user queue cap to a limit error', async () => {
+  it('maps the per-user queue caps to a limit error', async () => {
     const { db } = mockDb({ ai_jobs: { data: null, error: { code: '53400' } } });
-    await expect(enqueueAiJob(db, U, { kind: 'followups', projectId: P, lang: 'ro', input: { project } })).rejects.toMatchObject({ code: 'limit' });
+    await expect(enqueueAiJob(db, U, { kind: 'followups', projectId: P, lang: 'ro' })).rejects.toMatchObject({ code: 'limit' });
+  });
+
+  it('reads the story an angles result was written for from the worker\'s envelope', () => {
+    const base = { id: P, kind: 'angles' as const, lang: 'ro' as const, created_at: 'now', finished_at: 'now', attempts: 1, error: null, status: 'done' as const };
+    const angle = { id: 'a', name: 'n', approach: 'humour', objective: 'trust', line: 'l', why: 'w', weak: false, better: '', betterId: '', repeat: '' };
+    const data = { angles: [angle, { ...angle, id: 'b' }, { ...angle, id: 'c' }, { ...angle, id: 'd' }] };
+    expect(toView({ ...base, result: { mode: 'mock', model: null, lang: 'ro', data, basis: { story: 'Azi.' } } }).result?.basis).toEqual({ story: 'Azi.' });
+    expect(toView({ ...base, result: { mode: 'mock', model: null, lang: 'ro', data } }).result?.basis).toBeUndefined();
   });
 
   it('only exposes results that match the contract', () => {

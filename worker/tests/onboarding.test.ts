@@ -7,7 +7,7 @@ import { mockResult } from '../src/mock.ts';
 import { mockFollowups, mockStrategy, monthsUntil, pillars } from '../src/mockStrategy.ts';
 import { processJob, type ClaimedJob } from '../src/process.ts';
 import { streamJsonLine, systemPrompt, userContent } from '../src/prompts.ts';
-import { USER, fakeSpawn } from './helpers.ts';
+import { PROJECT, USER, fakeSpawn, memoryRows, projectRow } from './helpers.ts';
 
 const silentLog = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const ro = {
@@ -112,7 +112,8 @@ describe('mock strategy', () => {
 });
 
 describe('a strategy job through the CLI path (spawn mocked)', () => {
-  const job = (over: Partial<ClaimedJob> = {}): ClaimedJob => ({ id: 'job-s', user_id: USER, kind: 'strategy', lang: 'ro', input: { project: ro, today: '2026-12-30' }, attempts: 1, ...over });
+  const job = (over: Partial<ClaimedJob> = {}): ClaimedJob => ({ id: 'job-s', user_id: USER, project_id: PROJECT, content_project_id: null, kind: 'strategy', lang: 'ro', created_at: '2026-12-30T09:15:00.000+00:00', attempts: 1, ...over });
+  const rows = memoryRows({ projects: [projectRow(ro)] });
   const answer = (data: unknown) => [JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: data })].join('\n');
 
   it('sends the fixed prompt and schema, validates the answer and strips Romanian diacritics', async () => {
@@ -124,7 +125,7 @@ describe('a strategy job through the CLI path (spawn mocked)', () => {
       bin: 'claude', args: claudeArgs({ model: 'sonnet', schema: resultJsonSchema(kind), system: systemPrompt(kind, lang) }),
       stdin: streamJsonLine(userContent(kind, lang, input, [])), timeoutMs: 5000, env: { PATH: '/bin', SUPABASE_SECRET_KEY: 'sb_secret_x' }, spawn,
     });
-    expect(await processJob(job(), { queue, download: vi.fn(), run: run as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog })).toBe('done');
+    expect(await processJob(job(), { queue, rows, download: vi.fn(), run: run as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog })).toBe('done');
     const args = calls[0]!.args;
     expect(args[args.indexOf('--system-prompt') + 1]).toBe(systemPrompt('strategy', 'ro'));
     expect(JSON.parse(args[args.indexOf('--json-schema') + 1]!)).toEqual(resultJsonSchema('strategy'));
@@ -140,15 +141,15 @@ describe('a strategy job through the CLI path (spawn mocked)', () => {
     const { spawn } = fakeSpawn(answer(bad));
     const queue = { complete: vi.fn(), fail: vi.fn().mockResolvedValue('queued') };
     const run = () => runClaude({ bin: 'claude', args: [], stdin: '', timeoutMs: 5000, env: {}, spawn });
-    expect(await processJob(job(), { queue, download: vi.fn(), run, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog })).toBe('retry');
+    expect(await processJob(job(), { queue, rows, download: vi.fn(), run, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog })).toBe('retry');
     expect(queue.fail).toHaveBeenCalledWith('job-s', 'invalid_output', expect.any(Number));
     expect(queue.complete).not.toHaveBeenCalled();
   });
 
-  it('fails at once on input that does not match the contract', async () => {
+  it('fails at once when the stored project does not match the contract', async () => {
     const queue = { complete: vi.fn(), fail: vi.fn().mockResolvedValue('error') };
     const run = vi.fn();
-    expect(await processJob(job({ input: { project: { info: {} } } }), { queue, download: vi.fn(), run, mode: 'mock', model: null, maxImageBytes: 1000, log: silentLog })).toBe('failed');
+    expect(await processJob(job(), { queue, rows: memoryRows({ projects: [projectRow(ro, { account_status: 'famous' })] }), download: vi.fn(), run, mode: 'mock', model: null, maxImageBytes: 1000, log: silentLog })).toBe('failed');
     expect(run).not.toHaveBeenCalled();
     expect(queue.fail).toHaveBeenCalledWith('job-s', 'invalid_input', null);
   });
