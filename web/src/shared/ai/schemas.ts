@@ -4,6 +4,10 @@
    Keep this module free of path aliases and Node/browser APIs: the worker imports it directly. */
 import { z } from 'zod';
 
+/* No eval-compiled parsers: this module also reaches the browser (strategy and onboarding screens), where zod's
+   `Function('')` feature probe is a script-src violation under the production CSP. */
+z.config({ jitless: true });
+
 export const LANGS = ['ro', 'en'] as const;
 export const Lang = z.enum(LANGS);
 export type Lang = z.infer<typeof Lang>;

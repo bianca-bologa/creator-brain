@@ -7,6 +7,7 @@ import { StrategyView } from '@/components/StrategyView';
 import { translator } from '@/i18n';
 import { requireUser } from '@/server/auth/session';
 import { getLocale } from '@/server/preferences';
+import { projectProgress } from '@/server/repositories/projects';
 import { getActiveProject } from '@/server/services/activeProject';
 import { loadStrategy } from '@/server/services/strategy';
 import { toStrategyProps } from '@/server/services/strategyProps';
@@ -37,7 +38,7 @@ export default async function StrategyPage({ searchParams }: { searchParams: Pro
       </div>
     );
   }
-  const state = await loadStrategy(ctx, project.id);
+  const [state, progress] = await Promise.all([loadStrategy(ctx, project.id), projectProgress(ctx.db, ctx.user.id, project.id)]);
   if (!state.approved) redirect(`/onboarding/${project.id}/6`);
-  return <StrategyView key={state.job?.id ?? 'none'} {...toStrategyProps(state, locale, 'page', { justApproved: sp.approved === '1', savedProfile: sp.saved === '1' })} />;
+  return <StrategyView key={state.job?.id ?? 'none'} {...toStrategyProps(state, locale, 'page', { justApproved: sp.approved === '1', savedProfile: sp.saved === '1', hasLooks: progress.looks > 0 })} />;
 }
