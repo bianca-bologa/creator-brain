@@ -31,9 +31,21 @@ export async function sendMagicLink(opts: { email: unknown; allowlist: string; r
   return { ok: false, error: 'generic' };
 }
 
-/** Only same-site relative paths, so ?next= cannot redirect off-site. */
+const NEXT_BASE = 'https://x.invalid';
+
+/**
+ * Only same-site relative paths, so ?next= cannot redirect off-site. Control characters (TAB, CR, LF and the rest,
+ * which URL parsing strips) and backslashes (which it treats as "/") are refused outright; what is left is resolved
+ * against a fixed base and kept only when the origin did not change. The normalised path is returned, and it must not
+ * start with "//" (a protocol-relative URL), which normalisation can produce from "/.//evil".
+ */
 export function safeNext(next: unknown): string {
-  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /[\r\n]/.test(next)) return '/';
-  if (next.startsWith('/login') || next.startsWith('/auth/')) return '/';
-  return next.slice(0, 512);
+  if (typeof next !== 'string' || next.length > 512 || !next.startsWith('/') || /[\x00-\x1f\x7f\\]/.test(next)) return '/';
+  let u: URL;
+  try { u = new URL(next, NEXT_BASE); } catch { return '/'; }
+  if (u.origin !== NEXT_BASE) return '/';
+  const out = `${u.pathname}${u.search}${u.hash}`;
+  if (!out.startsWith('/') || out.startsWith('//')) return '/';
+  if (u.pathname === '/login' || u.pathname.startsWith('/login/') || u.pathname.startsWith('/auth/')) return '/';
+  return out;
 }
