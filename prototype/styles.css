@@ -320,6 +320,7 @@ details.more summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; }
 .hooks li.on { border-color: var(--ink); background: var(--panel-2); }
 .hooks input[type=radio] { margin-top: 12px; }
 .inline-edit { border-color: transparent; background: transparent; font-weight: 500; padding: 6px 8px; margin-bottom: 2px; }
+textarea.inline-edit { resize: none; overflow: hidden; line-height: 1.4; }
 .inline-edit:hover { border-color: var(--line); }
 .slides-edit { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
 .slides-edit li { display: flex; gap: 12px; }

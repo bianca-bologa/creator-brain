@@ -25,6 +25,17 @@ const U = (() => {
     return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
   }
 
+  /* Text boxes grow to show all their text (never smaller than their rows), so nothing is cut off on a phone. */
+  function autogrow(el) {
+    if (!el || el.tagName !== 'TEXTAREA' || !el.offsetParent) return;
+    el.style.height = 'auto';
+    el.style.height = (el.scrollHeight + el.offsetHeight - el.clientHeight) + 'px';
+  }
+  const autogrowAll = (root = document) => $$('textarea', root).forEach(autogrow);
+  document.addEventListener('input', (e) => autogrow(e.target));
+  document.addEventListener('focusin', (e) => autogrow(e.target));
+  window.addEventListener('resize', debounce(() => autogrowAll(), 150));
+
   /* Dates and numbers follow the app language (I18n.locale(): 'ro-RO' or 'en-GB'). */
   const fmtDate = (iso, opts) => I18n.date(iso, opts);
   function fmtRelative(iso) {
@@ -115,5 +126,5 @@ const U = (() => {
   /* Paragraphs from plain text. */
   const paras = (t) => String(t || '').split(/\n{2,}|\n/).filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('');
 
-  return { esc, uid, clone, sleep, $, $$, cap, getPath, setPath, debounce, fmtDate, fmtRelative, fmtNum, download, toast, slug, field, bindForm, fieldError, paras };
+  return { autogrow, autogrowAll, esc, uid, clone, sleep, $, $$, cap, getPath, setPath, debounce, fmtDate, fmtRelative, fmtNum, download, toast, slug, field, bindForm, fieldError, paras };
 })();

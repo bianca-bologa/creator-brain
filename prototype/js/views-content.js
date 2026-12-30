@@ -252,7 +252,7 @@ function generateView(p, c) {
       ${g.lang && g.lang !== I18n.lang ? `<div class="callout">${L('gen.otherLang', { lang: (I18n.langs.find((x) => x.code === g.lang) || { name: g.lang }).name })}</div>` : ''}
       <div class="gen-layout">
         <section class="card" aria-labelledby="hkH"><h2 id="hkH" class="h3">${L('gen.hooks')} <span class="muted small">${L('gen.hooksHint')}</span></h2>
-          <ol class="hooks">${g.hooks.map((h, i) => `<li class="${g.hookIdx === i ? 'on' : ''}"><input type="radio" name="hook" id="hk${i}" value="${i}"${g.hookIdx === i ? ' checked' : ''} aria-label="${U.esc(L('gen.useHook', { i: i + 1 }))}"><div><input class="inline-edit" data-hook="${i}" value="${U.esc(h.text)}" aria-label="${U.esc(L('gen.hookText', { i: i + 1 }))}"><span class="muted small">${U.esc(I18n.opt('hooktype.' + h.type) || I18n.opt('approach.' + h.type) || U.cap(h.type))} · ${U.esc(h.why)}</span></div></li>`).join('')}</ol>
+          <ol class="hooks">${g.hooks.map((h, i) => `<li class="${g.hookIdx === i ? 'on' : ''}"><input type="radio" name="hook" id="hk${i}" value="${i}"${g.hookIdx === i ? ' checked' : ''} aria-label="${U.esc(L('gen.useHook', { i: i + 1 }))}"><div><textarea class="inline-edit" rows="1" data-hook="${i}" aria-label="${U.esc(L('gen.hookText', { i: i + 1 }))}">${U.esc(h.text)}</textarea><span class="muted small">${U.esc(I18n.opt('hooktype.' + h.type) || I18n.opt('approach.' + h.type) || U.cap(h.type))} · ${U.esc(h.why)}</span></div></li>`).join('')}</ol>
         </section>
         <section class="card" aria-labelledby="slH"><h2 id="slH" class="h3">${L('gen.slides')} <span class="muted small">${L('gen.slidesHint', { n: g.slides.length })}</span></h2>
           <ol class="slides-edit">${g.slides.map((s, i) => `<li><canvas width="96" height="120" data-draw='${JSON.stringify({ content: c.id, slide: i })}' aria-hidden="true"></canvas><div class="grow">
@@ -281,6 +281,7 @@ function generateView(p, c) {
       [U.$('#regen', root), U.$('#regen2', root)].filter(Boolean).forEach((b) => b.addEventListener('click', () => { if (confirm(L('gen.regenConfirm'))) { c.generated = null; gen(); } }));
       const redrawThumb = U.debounce(() => V.drawCanvases(root), 250);
       U.$$('input[name=hook]', root).forEach((r) => r.addEventListener('change', () => { g.hookIdx = +r.value; if (g.slides[0]) g.slides[0].heading = g.hooks[g.hookIdx].text; touch(c); App.render(); }));
+      U.$$('[data-hook]', root).forEach((t) => t.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); })); /* a hook is one line; it wraps but takes no line breaks */
       U.$$('[data-hook]', root).forEach((t) => t.addEventListener('input', () => { g.hooks[+t.dataset.hook].text = t.value; if (+t.dataset.hook === g.hookIdx && g.slides[0]) { g.slides[0].heading = t.value; U.$('#sh0', root).value = t.value; redrawThumb(); } touch(c); }));
       U.$$('[data-sh]', root).forEach((t) => t.addEventListener('input', () => { g.slides[+t.dataset.sh].heading = t.value; touch(c); redrawThumb(); }));
       U.$$('[data-sb]', root).forEach((t) => t.addEventListener('input', () => { g.slides[+t.dataset.sb].body = t.value; touch(c); redrawThumb(); }));
