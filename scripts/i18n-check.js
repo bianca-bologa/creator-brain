@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Checks the dictionaries in prototype/js/i18n/: keys missing in either language, plural objects without the forms the
-   language needs, mismatched {placeholders}, cedilla ş ţ (must be comma-below ș ț), and L('key') calls in the code whose
+   language needs, mismatched {placeholders}, diacritics in Romanian (it is written without them), and L('key') calls in the code whose
    key exists in no dictionary. Run: node scripts/i18n-check.js   (exit code 1 when something is wrong) */
 'use strict';
 const fs = require('fs');
@@ -38,7 +38,9 @@ for (const c of codes) {
   const forms = PLURAL_FORMS[c] || ['one', 'other'];
   for (const [k, v] of Object.entries(LANGS[c].dict)) {
     if (isPlural(v)) forms.forEach((f) => { if (!(f in v)) report(`${c} ${k}: plural lacks "${f}"`); });
-    walk(v, (s) => { if (/[şţŞŢ]/.test(s)) report(`${c} ${k}: cedilla ş/ţ found, use comma-below ș/ț: "${s.slice(0, 60)}"`); });
+    walk(v, (s) => { if (/[şţŞŢ]/.test(s)) report(`${c} ${k}: cedilla ş/ţ found: "${s.slice(0, 60)}"`); });
+    /* Romanian is written without diacritics (product decision): a not ă/â, i not î, s not ș, t not ț. */
+    if (c === 'ro') walk(v, (s) => { if (/[ăâîșțşţĂÂÎȘȚŞŢ]/.test(s)) report(`ro ${k}: Romanian text must have no diacritics: "${s.slice(0, 60)}"`); });
   }
 }
 const base = LANGS.en ? 'en' : codes[0];

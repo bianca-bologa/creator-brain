@@ -73,15 +73,20 @@ const I18n = (() => {
     App.render();
   }
 
+  /* Romanian is written without diacritics (product decision). The browser's ro-RO date names have them
+     ("marți", "sâmbătă"), so dates are passed through this in Romanian. */
+  const DIA = { 'ă': 'a', 'â': 'a', 'î': 'i', 'ș': 's', 'ş': 's', 'ț': 't', 'ţ': 't', 'Ă': 'A', 'Â': 'A', 'Î': 'I', 'Ș': 'S', 'Ş': 'S', 'Ț': 'T', 'Ţ': 'T' };
+  const plain = (s) => (cur === 'ro' ? String(s).replace(/[ăâîșşțţĂÂÎȘŞȚŢ]/g, (c) => DIA[c]) : s);
+
   /* Dates: 'ro-RO' gives "30 decembrie 2026", weekdays "lun.", "mar."; 'en-GB' gives "30 December 2026". */
   function date(iso, opts = { day: 'numeric', month: 'long', year: 'numeric' }) {
     if (!iso) return '';
     const d = iso instanceof Date ? iso : new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso + 'T12:00:00' : iso);
-    return isNaN(d) ? '' : d.toLocaleDateString(locale(), opts);
+    return isNaN(d) ? '' : plain(d.toLocaleDateString(locale(), opts));
   }
-  function dateTime(iso) { return iso ? new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
+  function dateTime(iso) { return iso ? plain(new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''; }
   /* Weekday names, Monday first (both locales start the week on Monday). */
-  function weekdays(style = 'short') { return Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: style })); } // 1 Jan 2024 was a Monday
+  function weekdays(style = 'short') { return Array.from({ length: 7 }, (_, i) => plain(new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: style }))); } // 1 Jan 2024 was a Monday
 
   /* Language picker. Each language is named in its own language. */
   function switcher(cls = '') {
