@@ -2,6 +2,7 @@
    strip Romanian diacritics -> complete. Every failure becomes a JobError: permanent ones fail the job, others are
    requeued with backoff (the database stops after max_attempts). */
 import { INPUT_SCHEMAS, JobKind, RESULT_SCHEMAS, stripRoDiacriticsDeep, type JobInput, type Lang, type MediaRef } from './contract.ts';
+import { checkResult } from './checks.ts';
 import { JobError, backoffSeconds } from './errors.ts';
 import { loadImages, type Download } from './images.ts';
 import type { Logger } from './log.ts';
@@ -37,19 +38,6 @@ export function modelInput(kind: JobKind, input: unknown): unknown {
   return { ...i, media: i.media.map((m) => ({ mediaId: m.mediaId })) };
 }
 
-/** Checks the schema cannot express: results refer only to the photos of this job, one slide per photo. */
-export function checkResult(kind: JobKind, input: unknown, result: Record<string, unknown>) {
-  const ids = new Set(mediaOf(kind, input).map((m) => m.mediaId));
-  if (kind === 'image_analysis') {
-    const imgs = (result as { images: { mediaId: string }[] }).images;
-    if (imgs.some((x) => !ids.has(x.mediaId))) throw new JobError('invalid_output');
-  }
-  if (kind === 'generate') {
-    const slides = (result as { slides: { mediaId: string }[] }).slides;
-    if (slides.length !== ids.size || slides.some((s) => !ids.has(s.mediaId))) throw new JobError('invalid_output');
-  }
-}
-
 export async function processJob(job: ClaimedJob, d: Deps): Promise<'done' | 'retry' | 'failed' | 'lost'> {
   const started = Date.now();
   const kindP = JobKind.safeParse(job.kind);
@@ -67,8 +55,7 @@ export async function processJob(job: ClaimedJob, d: Deps): Promise<'done' | 're
     const raw = await d.run(kind, lang, d.mode === 'claude' ? modelInput(kind, input.data) : input.data, images, d.signal);
     const parsed = RESULT_SCHEMAS[kind].safeParse(raw);
     if (!parsed.success) throw new JobError('invalid_output');
-    let data = parsed.data as Record<string, unknown>;
-    checkResult(kind, input.data, data);
+    let data = checkResult(kind, input.data, parsed.data as Record<string, unknown>);
     if (lang === 'ro') data = stripRoDiacriticsDeep(data);
 
     const ok = await d.queue.complete(job.id, { mode: d.mode, model: d.model, lang, data });

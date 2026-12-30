@@ -78,6 +78,14 @@ export const StrategyInput = z.object({
   today: z.iso.date().optional(),
 });
 export const ImageAnalysisInput = z.object({ media: z.array(MediaRef).min(1).max(10) });
+
+/** What generate learns about each photo from the image analysis (when it ran). */
+const PhotoNote = z.object({
+  mediaId: z.uuid(),
+  summary: text(400),
+  calmArea: z.enum(['top', 'center', 'bottom']).optional(),
+  cautions: z.array(text(200)).max(4).default([]),
+});
 export const AnglesInput = z.object({
   project: ProjectContext,
   strategy: StrategySummary.nullable(),
@@ -91,10 +99,13 @@ export const GenerateInput = z.object({
   strategy: StrategySummary.nullable(),
   format: z.enum(FORMATS),
   story: Story,
-  angle: z.object({ name: text(120), approach: text(40), objective: text(40), line: text(400) }),
+  angle: z.object({ name: text(120), approach: text(40), objective: text(40), line: text(400), why: text(400).default('') }),
   lookName: text(80).nullable(),
-  media: z.array(MediaRef).max(10),
-  imageSummaries: z.array(z.object({ mediaId: z.uuid(), summary: text(400) })).max(10).default([]),
+  /** The photos in slide order: one slide per photo. */
+  media: z.array(MediaRef).min(1).max(10),
+  imageSummaries: z.array(PhotoNote).max(10).default([]),
+  /** Number of videos the creator also uploaded (kept for a later phase; never slides). */
+  videos: z.number().int().min(0).max(10).default(0),
 });
 
 /* ---------- results (also the JSON Schema the model must answer with) ---------- */
@@ -151,7 +162,8 @@ export const ImageAnalysisResult = z.object({
     tone: z.enum(['warm', 'cool', 'neutral', 'green']),
     calmArea: z.enum(['top', 'center', 'bottom']).describe('Calmest area for overlay text'),
     cautions: z.array(text(200)).max(4).describe('For example faces or text where overlay text should not go'),
-  })).min(1).max(10),
+  })).min(1).max(10).describe('Exactly one entry per photo, with the mediaId it was labelled with'),
+  suggestedOrder: z.array(z.uuid()).max(10).describe('Every mediaId once, in the order that tells the story best (opening photo first)'),
 });
 
 export const AnglesResult = z.object({
@@ -163,16 +175,29 @@ export const AnglesResult = z.object({
     line: text(300).describe('Sample opening line in the creator voice'),
     why: text(400),
     weak: z.boolean().describe('True for an idea the AI challenges as weak or repetitive'),
-    better: text(400).describe('For a weak idea: the stronger alternative; otherwise empty'),
+    better: text(400).describe('For a weak idea: why another angle is stronger, or what detail to add; otherwise empty'),
+    betterId: text(40).describe('For a weak idea: the id of the stronger angle in this list, or empty'),
+    repeat: text(300).describe('When this angle repeats a recent post listed in "recent": say which, briefly; otherwise empty'),
   })).min(4).max(7),
 });
 
+const filled = (max: number) => z.string().min(1).max(max);
+export const HOOK_TYPES = ['curiosity', 'recognition', 'emotion', 'insight', 'humour', 'story', 'question', 'contrast'] as const;
 export const GenerateResult = z.object({
-  hooks: z.array(z.object({ text: text(300), type: text(40), why: text(300) })).min(5).max(8),
-  slides: z.array(z.object({ mediaId: z.uuid(), role: z.enum(SLIDE_ROLES), heading: text(300), body: text(600) })).max(10),
-  captions: z.array(z.object({ kind: z.enum(CAPTION_KINDS), text: text(2200) })).length(3),
-  ctas: z.array(z.object({ type: z.enum(CTA_TYPES), text: text(300) })).min(3).max(5),
-  hashtags: z.array(text(60)).max(8),
+  hooks: z.array(z.object({
+    text: filled(300).describe('One opening line, no line breaks'),
+    type: z.enum(HOOK_TYPES),
+    why: text(300).describe('Why it works for this creator and audience'),
+  })).min(5).max(8).describe('The first hook is the one you recommend; slide 1 uses it as its heading'),
+  slides: z.array(z.object({
+    mediaId: z.uuid(),
+    role: z.enum(SLIDE_ROLES),
+    heading: text(300).describe('Short overlay text; *asterisks* mark one or two words to highlight'),
+    body: text(600).describe('Optional smaller text; often empty'),
+  })).min(1).max(10).describe('Exactly one slide per photo, in the order the photos were given'),
+  captions: z.array(z.object({ kind: z.enum(CAPTION_KINDS), text: filled(2200) })).length(3).describe('One of each kind: short, story, community'),
+  ctas: z.array(z.object({ type: z.enum(CTA_TYPES), text: filled(300) })).min(3).max(5),
+  hashtags: z.array(text(60)).max(8).describe('Each starts with #, no spaces'),
   keywords: z.array(text(60)).max(8),
 });
 

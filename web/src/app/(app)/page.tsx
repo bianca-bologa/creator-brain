@@ -6,10 +6,13 @@ import { LookStrip } from '@/components/looks/LookStrip';
 import { Md } from '@/components/Md';
 import { Meter } from '@/components/Meter';
 import { translator } from '@/i18n';
+import { editedAgo, statusLabel, titleOf } from '@/components/studio/labels';
+import { resumeHref } from '@/lib/content';
 import { resumeStep } from '@/lib/onboarding';
 import { positioningLine } from '@/lib/strategy';
 import { requireUser } from '@/server/auth/session';
 import { getLocale } from '@/server/preferences';
+import { loadStudio } from '@/server/services/content';
 import { projectProgress } from '@/server/repositories/projects';
 import { getActiveProject } from '@/server/services/activeProject';
 import { loadLooks } from '@/server/services/looks';
@@ -37,13 +40,15 @@ export default async function Home() {
       </div>
     );
   }
-  const [{ approved, hasDraft }, progress, looks] = await Promise.all([approvedStrategy(ctx, project.id), projectProgress(ctx.db, ctx.user.id, project.id), loadLooks(ctx, project.id)]);
+  const [{ approved, hasDraft }, progress, looks, recent] = await Promise.all([
+    approvedStrategy(ctx, project.id), projectProgress(ctx.db, ctx.user.id, project.id), loadLooks(ctx, project.id), loadStudio(ctx, project.id, 3),
+  ]);
   const onb = `/onboarding/${project.id}`;
   const steps: [string, boolean, string][] = [
     [L('dash.step.profile'), project.onboarded, project.onboarded ? `${onb}/2` : onb],
     [L(approved || !project.onboarded ? 'dash.step.strategy' : 'dash.step.strategyReview'), !!approved, project.onboarded ? `${onb}/6` : onb],
     [L('dash.step.look'), progress.looks > 0, '/looks/starters'],
-    [L('dash.step.content'), progress.generated > 0, '/create'],
+    [L('dash.step.content'), progress.generated > 0, '/studio/new'],
   ];
   const done = steps.filter((s) => s[1]).length;
   const followers = project.followers == null ? L('common.followersUnknown') : L('common.followers', { n: project.followers });
@@ -52,7 +57,7 @@ export default async function Home() {
     <div className="page">
       <header className="page-head">
         <div><p className="eyebrow">{L(`platform.${project.platform}`)} · {followers}</p><h1>{project.name}</h1></div>
-        <Link className="btn primary large" href="/create">{L('common.createContent')}</Link>
+        <Link className="btn primary large" href="/studio/new">{L('common.createContent')}</Link>
       </header>
       {!project.onboarded ? (
         <div className="callout warn" role="status">
@@ -78,8 +83,21 @@ export default async function Home() {
       <div className="grid-2">
         <section className="card" aria-labelledby="recentH">
           <div className="row between"><h2 id="recentH" className="h3">{L('dash.recent')}</h2><Link href="/studio" className="small">{L('dash.allContent')}</Link></div>
-          <p className="muted">{L('dash.nothing')}</p>
-          <Link className="btn small" href="/create">{L('dash.firstPost')}</Link>
+          {recent.length ? (
+            <ul className="recent-list">
+              {recent.map((c) => (
+                <li key={c.id}>
+                  <Link href={resumeHref(c)}>{titleOf(L, c.title)}</Link>
+                  <span className="muted small">{statusLabel(L, c.status)} · {editedAgo(L, locale, c.updatedAt)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              <p className="muted">{L('dash.nothing')}</p>
+              <Link className="btn small" href="/studio/new">{L('dash.firstPost')}</Link>
+            </>
+          )}
         </section>
         <section className="card" aria-labelledby="stratH">
           <div className="row between">

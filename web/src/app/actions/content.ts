@@ -1,0 +1,96 @@
+'use server';
+/* Content Studio server actions. The content services do the work; every action verifies the user first and returns
+   a small result the screen can translate. /api/v1/content offers the same operations to a future native app. */
+import { revalidatePath } from 'next/cache';
+import { ZodError } from 'zod';
+import { requireUser } from '@/server/auth/session';
+import { getLocale } from '@/server/preferences';
+import { RepoError } from '@/server/repositories/errors';
+import {
+  confirmUpload, createOrResumeDraft, deleteContent, patchContent, prepareUploads, removeMedia, reorderMedia, submitStory, withUrls,
+  type MediaItem, type UploadTicket,
+} from '@/server/services/content';
+import { editGenerated, regenerate, runAngles, startGenerate } from '@/server/services/contentAi';
+
+export type ContentFail = { ok: false; error: 'generic' | 'invalid' | 'limit' | 'not_found' | 'conflict' };
+const fail = (where: string, e: unknown): ContentFail => {
+  if (e instanceof ZodError) return { ok: false, error: 'invalid' };
+  if (e instanceof RepoError && e.code !== 'db') return { ok: false, error: e.code };
+  console.error(`[content] ${where} failed:`, e instanceof RepoError ? e.code : e instanceof Error ? e.name : 'unknown');
+  return { ok: false, error: 'generic' };
+};
+const refresh = () => { revalidatePath('/studio'); revalidatePath('/'); };
+
+export async function createContentAction(projectId: string, format: string): Promise<{ ok: true; id: string } | ContentFail> {
+  const ctx = await requireUser();
+  try {
+    /* No revalidation here: the new-content screen changes its address to /studio/<id>/media without navigating, and
+       a revalidation would re-render that route and drop the uploads in progress. Studio pages are dynamic anyway. */
+    const c = await createOrResumeDraft(ctx, String(projectId), { format: String(format) }, await getLocale());
+    return { ok: true, id: c.id };
+  } catch (e) { return fail('create', e); }
+}
+
+export async function patchContentAction(contentId: string, patch: unknown): Promise<{ ok: true } | ContentFail> {
+  const ctx = await requireUser();
+  try { await patchContent(ctx, String(contentId), patch); return { ok: true }; } catch (e) { return fail('patch', e); }
+}
+
+export async function submitStoryAction(contentId: string): Promise<{ ok: true } | ContentFail> {
+  const ctx = await requireUser();
+  try { await submitStory(ctx, String(contentId)); refresh(); return { ok: true }; } catch (e) { return fail('story', e); }
+}
+
+export async function prepareUploadsAction(contentId: string, files: unknown): Promise<{ ok: true; tickets: UploadTicket[]; apiKey: string } | ContentFail> {
+  const ctx = await requireUser();
+  try { return { ok: true, ...(await prepareUploads(ctx, String(contentId), { files })) }; } catch (e) { return fail('prepare upload', e); }
+}
+
+export async function confirmUploadAction(contentId: string, file: unknown): Promise<{ ok: true; media: MediaItem } | ContentFail> {
+  const ctx = await requireUser();
+  try {
+    const m = await confirmUpload(ctx, String(contentId), file);
+    const [item] = await withUrls(ctx, [m]);
+    return { ok: true, media: item! };
+  } catch (e) { return fail('confirm upload', e); }
+}
+
+export async function removeMediaAction(contentId: string, mediaId: string): Promise<{ ok: true } | ContentFail> {
+  const ctx = await requireUser();
+  try { await removeMedia(ctx, String(contentId), String(mediaId)); return { ok: true }; } catch (e) { return fail('remove media', e); }
+}
+
+export async function reorderMediaAction(contentId: string, ids: unknown): Promise<{ ok: true } | ContentFail> {
+  const ctx = await requireUser();
+  try { await reorderMedia(ctx, String(contentId), { ids }); return { ok: true }; } catch (e) { return fail('reorder', e); }
+}
+
+export async function deleteContentAction(contentId: string): Promise<{ ok: true } | ContentFail> {
+  const ctx = await requireUser();
+  try { await deleteContent(ctx, String(contentId)); refresh(); return { ok: true }; } catch (e) { return fail('delete', e); }
+}
+
+export type AnglesStepResult = { ok: true; stage: 'ready' } | { ok: true; stage: 'analysis' | 'angles'; jobId: string; status: string };
+
+export async function runAnglesAction(contentId: string, opts: unknown = {}): Promise<AnglesStepResult | ContentFail> {
+  const ctx = await requireUser();
+  try {
+    const s = await runAngles(ctx, String(contentId), opts, await getLocale());
+    return s.stage === 'ready' ? { ok: true, stage: 'ready' } : { ok: true, stage: s.stage, jobId: s.job.id, status: s.job.status };
+  } catch (e) { return fail('angles', e); }
+}
+
+export async function startGenerateAction(contentId: string, run: unknown): Promise<{ ok: true; jobId: string } | ContentFail> {
+  const ctx = await requireUser();
+  try { const job = await startGenerate(ctx, String(contentId), run, await getLocale()); return { ok: true, jobId: job.id }; } catch (e) { return fail('generate', e); }
+}
+
+export async function regenerateAction(contentId: string): Promise<{ ok: true; jobId: string } | ContentFail> {
+  const ctx = await requireUser();
+  try { const job = await regenerate(ctx, String(contentId), await getLocale()); return { ok: true, jobId: job.id }; } catch (e) { return fail('regenerate', e); }
+}
+
+export async function editGeneratedAction(contentId: string, edit: unknown): Promise<{ ok: true } | ContentFail> {
+  const ctx = await requireUser();
+  try { await editGenerated(ctx, String(contentId), edit); return { ok: true }; } catch (e) { return fail('edit', e); }
+}

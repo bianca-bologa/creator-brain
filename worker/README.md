@@ -123,6 +123,9 @@ Stop or remove it with `launchctl bootout gui/$(id -u)/com.creatorbrain.worker`.
 | `src/mock.ts` | `AI_MODE=mock` results |
 | `src/mockStrategy.ts` | Mock follow-up questions and strategy built from the creator's answers (ported from `prototype/js/ai.js`) |
 | `src/mockText.ts` | Romanian and English text for the mock strategy |
+| `src/mockContent.ts` | Mock image analysis (says plainly it did not look at the photos), angles and generated content, built from the story (ported from `prototype/js/ai.js`) |
+| `src/mockContentText.ts` | Romanian and English text for the mock content |
+| `src/checks.ts` | Checks the schema cannot express: every photo analysed once, exactly one slide per photo in order, one caption of each kind, no repeated slide text; corrects slide roles, slide 1 = first hook, hashtag spelling |
 | `src/queue.ts` | Supabase calls (the four worker functions and photo download) |
 | `src/contract.ts` | Re-exports the shared contract from `web/src/shared/ai` |
 | `launchd/` | LaunchAgent template |

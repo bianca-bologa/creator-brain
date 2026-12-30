@@ -15,6 +15,7 @@ const LANGUAGE: Record<Lang, string> = {
     'Write every text value in natural, contemporary Romanian as used on Instagram and TikTok in Romania, addressing the creator informally ("tu").',
     'Write Romanian WITHOUT diacritics, always: a instead of ă and â, i instead of î, s instead of ș, t instead of ț. Example: "Inotul de dimineata m-a ajutat sa ma simt bine." This is a product rule.',
     'Use Romanian quotation marks „…” and Romanian hashtags and local references (lei, Romanian cities, Romanian brands when the creator names them). Write natively; do not translate from English.',
+    'Hashtags are Romanian-language tags, also without diacritics, for example #inotdimineata or #mamicasportiva, not translated English tags.',
     'Romanian phrases to avoid: "cea mai buna versiune a ta", "iesi din zona de confort", "no pain, no gain", "calatoria ta" used vaguely, "nu renunta niciodata", "totul e posibil", "secretul succesului", "transforma-ti viata", "fii tu insati".',
   ].join('\n'),
   en: [
@@ -64,12 +65,46 @@ const STRATEGY_TASK = [
   'Format: short paragraphs and short lines; **bold** is allowed for names; no headings, no emojis, no hashtags.',
 ].join('\n');
 
+const IMAGE_ANALYSIS_TASK = [
+  'Task: look at each photo (each is labelled with its mediaId) so the post can be written about what is really in it, and so overlay text lands where it stays readable.',
+  'For every photo, exactly once and with the mediaId it was labelled with:',
+  '- summary: one plain sentence saying what is visible and its mood. Describe only what you can see; never invent people, places, brands, times or events that are not visible. If something is unclear, say it is unclear.',
+  '- subjects: up to 6 short nouns for what is visible.',
+  '- brightness (bright, mid, dark) and tone (warm, cool, neutral, green) of the photo overall.',
+  '- calmArea: top, center or bottom, whichever third has the least detail and contrast, where text would be readable without covering the subject.',
+  '- cautions: up to 4 short notes on what overlay text must not cover (faces, a child, a medal, text or a logo in the photo, the main action). Empty when nothing matters.',
+  'suggestedOrder: every mediaId once, in the order that tells the story best for a carousel: a strong, clear opening photo first, a calm or concluding photo last. Keep the given order when it already works.',
+  'Never suggest editing, cropping, retouching or filtering a photo: the photos are used exactly as they are. Do not guess sensitive traits or identify anyone.',
+].join('\n');
+
+const ANGLES_TASK = [
+  'Task: propose creative angles for one post, so the creator can choose what this post should do before any text is written.',
+  'Ground every angle in <creator_data>: the story (story, happened, emotion, message, reaction, particular, instructions), what the photos show (imageSummaries), the approved strategy (positioning, audience, pillars, tone), the creator profile and audience (their interests and frustrations), and the format.',
+  '- Give 4 to 6 distinct angles that really differ in approach (storytelling, vulnerability, humour, community, education, entertainment, motivation) and objective (attention, engagement, trust, followers, monetisation). Do not default to motivation; use it only when nothing else fits better.',
+  '- name: a short label. line: the sample opening line, in the creator\'s own voice and register, using concrete details from the story (a time, a place, a feeling they named). why: one or two sentences on why it fits this creator, this audience and which pillar or goal it serves; this is the strategic reasoning the creator sees.',
+  '- Respect the strategy\'s tone and anything the creator refuses to show. Follow the creator\'s additional instructions when they do not conflict with these rules.',
+  '- Include exactly one weak idea, marked weak=true: the generic or repetitive version a creator might default to (for example a motivational quote). Explain in "why" what is weak about it, put in "better" why another angle is stronger, and in "betterId" the id of that stronger angle. If the story is too thin to write anything specific, make the weak idea say which concrete detail to add instead, with an empty betterId.',
+  '- recent lists the creator\'s recent posts with their approach: when an angle repeats one of them, say so briefly in "repeat" (else empty) and prefer variety.',
+  '- ids: short lowercase words, unique, for example "story", "humour", "community".',
+].join('\n');
+
+const GENERATE_TASK = [
+  'Task: write the post for the chosen angle (angle in <creator_data>): hooks, the text overlay for every photo, captions, calls to action, keywords and hashtags.',
+  'Ground it in the story, what the photos show (imageSummaries, which also give each photo\'s calm area and cautions), the approved strategy and the creator\'s voice. The text sits on the creator\'s own photos, which are never altered: never claim the photos show something they do not.',
+  'Hooks: 5 to 8 distinct opening lines, each one line, attention-grabbing but honest (no clickbait, nothing the story does not support), specific to this story and creator, creating curiosity, recognition or emotion. type: curiosity, recognition, emotion, insight, humour, story, question or contrast. why: why it works for this audience. The first hook is your recommendation and builds on the chosen angle\'s line.',
+  'Slides: exactly one slide per photo in media, in the same order, with that photo\'s mediaId. They tell one story: slide 1 role "hook" with the first hook as its heading; then "context", "development" for the middle, "payoff" for the main insight or emotional payoff, and the last slide role "cta" (a post with one photo has only the hook). Each slide adds something new: never the same text twice. Keep headings short enough to read on a phone (a few words to one short sentence); body is optional smaller text, often empty. Mark one or two key words of a heading with *asterisks* to highlight them. Fit the text to the photo: if a photo has cautions, keep the text short.',
+  'Captions: exactly three, one of each kind: "short" (short and punchy), "story" (personal storytelling that expands the story) and "community" (invites the audience to share or answer). They sound human and like the creator, expand on the story, do not repeat the hook word for word, and end naturally, with at most one emoji when it fits the creator\'s tone.',
+  'CTAs: 3 to 5 that fit this post and do not feel forced, from these types: question (ask the audience something specific), share (invite their own experience), save, friend (send it to someone), follow.',
+  'Keywords: up to 8 search phrases people would type. Hashtags: at most 8 relevant tags, specific beats generic; never stuff. Use tags people in the creator\'s market actually follow, in the output language, plus a local tag when it fits.',
+  'If videos is above 0, the creator also uploaded videos; they are kept for later and get no slides.',
+].join('\n');
+
 const TASKS: Record<JobKind, string> = {
   followups: FOLLOWUPS_TASK,
   strategy: STRATEGY_TASK,
-  image_analysis: 'Task: for each photo (identified by its mediaId), describe what is in it and its mood in one sentence, list main subjects, rate brightness and colour tone, pick the calmest area for overlay text, and list cautions such as faces or important details that text must not cover. Never suggest altering the photo.',
-  angles: 'Task: propose 4 to 6 distinct creative angles for this post, each with an approach, the objective it serves, a sample opening line in the creator\'s voice and why it fits this creator and audience. Include exactly one weak or repetitive idea marked weak=true with a stronger alternative in "better" (empty "better" for the others). Avoid angles that repeat the recent content listed.',
-  generate: 'Task: for the chosen angle write 5 to 8 hooks (each with its type and why it works), the text overlay for each photo in narrative order (one slide per mediaId given, roles: hook first, cta last, context, development and payoff between; concise text that fits on an image; never the same text twice), 3 captions (kinds short, story, community) that expand the story without repeating the hook, 3 to 5 calls to action that fit naturally, a few relevant keywords and at most 8 hashtags without stuffing.',
+  image_analysis: IMAGE_ANALYSIS_TASK,
+  angles: ANGLES_TASK,
+  generate: GENERATE_TASK,
 };
 
 export function systemPrompt(kind: JobKind, lang: Lang): string {
@@ -84,10 +119,10 @@ export function untrustedJson(value: unknown): string {
 export function userContent(kind: JobKind, lang: Lang, input: unknown, images: ImageBlock[]): ContentBlock[] {
   const blocks: ContentBlock[] = [{
     type: 'text',
-    text: `Job: ${kind}. Output language: ${lang}.\n<creator_data>\n${untrustedJson(input)}\n</creator_data>${images.length ? `\nThe ${images.length} photo(s) follow, each labelled with its mediaId.` : ''}`,
+    text: `Job: ${kind}. Output language: ${lang}.\n<creator_data>\n${untrustedJson(input)}\n</creator_data>${images.length ? `\nThe ${images.length} photo(s) follow in order, each labelled with its mediaId.` : ''}`,
   }];
-  for (const img of images) {
-    blocks.push({ type: 'text', text: `Photo mediaId=${img.mediaId}` });
+  for (const [i, img] of images.entries()) {
+    blocks.push({ type: 'text', text: `Photo ${i + 1} of ${images.length}, mediaId=${img.mediaId}` });
     blocks.push({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.base64 } });
   }
   return blocks;

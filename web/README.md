@@ -2,7 +2,16 @@
 
 The real app (PRD Phase 1), mobile-web first: Next.js 16 (App Router, React Server Components), strict TypeScript, Supabase (Postgres, Auth, Storage) in the EU (Frankfurt), hosted on Vercel. AI runs in `../worker/` on the always-on Mac through the Claude subscription: the app only queues AI jobs. The design comes from `../prototype/`, which stays the design sandbox.
 
-**Step 3 of 6 (this step):** Looks, the saved design systems (prd.md section 4).
+**Step 4 of 6 (this step):** Content Studio up to the generated content (prd.md section 5). The editor, preview and export are step 5 (`/studio/<id>/editor`, `/preview` and `/export` are placeholders).
+
+- `/studio`: the project's posts with their first slide as a thumbnail, format, media count, status (draft, ready to edit, exported), "Continue" at the right step, delete with a confirmation. The Create tab and "Create new content" open `/studio/new`.
+- Media (`/studio/new`, `/studio/<id>/media`): format, then photos from the phone (several at once, `accept="image/*"`, no `capture`; videos are stored and marked "later"), checked in the browser (type, 25 MB, at most 10) and uploaded **straight to the private `media` bucket** with progress, through signed upload URLs for paths the server chose (`<uid>/<project>/<post>/<mediaId>.<ext>`). The server then checks the stored object and records it. For each photo the browser also uploads a small JPEG preview with the EXIF orientation applied (the AI and thumbnails use it); the original is never modified. Reorder (drag on desktop, arrows on touch), remove, sample photos. Photos are shown through short-lived signed URLs. The post is created with the first upload.
+- Story (`/studio/<id>/story`): the story, optional detail, working title, dictation (Web Speech API, ro-RO / en-GB) where the browser has it, autosave, and what the AI will use.
+- Angles (`/studio/<id>/angles`): an `image_analysis` job (what is in each photo, mood, calm area for text, cautions, suggested order), then an `angles` job grounded in the story, the photos, the approved strategy and recent posts; one challenged weak idea pointing at a stronger one; pick an angle and a look, or ask for new angles.
+- Content (`/studio/<id>/content`): a `generate` job writes hooks, one slide per photo (in order), three captions, CTAs, keywords and hashtags; the result is applied once by `apply_generate_job()`. Hooks as auto-growing one-line fields, slide text with live canvas thumbnails in the post's look, caption tabs, CTA choice and "put the CTA on the last slide", keywords and hashtags; everything autosaves; regenerate with a confirm.
+- `/api/v1/content/...` offers the same operations to a future native app.
+
+**Step 3:** Looks, the saved design systems (prd.md section 4).
 
 - `/looks`: your looks as cards with live previews, the default badge, duplicate, make default, delete (with a confirmation); starter looks with a preview dialog; "Build a new look". `/looks/starters` lists all 14.
 - `/looks/[id]`: the Look builder with tabs for fonts, colours, text style, layout and details; live preview (pinned under the top bar on phones); shuffle with locks; sample photos; combinations to try; colours from the photo; a contrast reading; save with a stale-write check.
@@ -27,7 +36,6 @@ The real app (PRD Phase 1), mobile-web first: Next.js 16 (App Router, React Serv
 - The AI job queue.
 - The `/api/v1` API for a future native app.
 
-Studio and Create are placeholders for now.
 
 ## Run locally
 
@@ -76,6 +84,7 @@ Pick one of these:
   4. `20261230120300_ai_jobs.sql`
   5. `20261231090000_onboarding_strategy.sql`
   6. `20261231120000_looks.sql`
+  7. `20261231150000_content_studio.sql`
 - **Supabase CLI.** From `web/`, run `npx supabase login`, then `npx supabase link --project-ref <ref>` (it asks for the database password), then `npx supabase db push`.
 
 Then check the result:
