@@ -297,7 +297,9 @@ function generateView(p, c) {
 }
 
 /* ---------- Editor ---------- */
-const editorState = { slide: 0, compare: false, compareDs: null };
+const editorState = { slide: 0, compare: false, compareDs: null, panel: 'text' };
+/* On phones the editor controls show one group at a time; on wider screens all groups are visible. */
+const EDITOR_PANELS = [['text', 'Text'], ['type', 'Type'], ['colour', 'Colour'], ['position', 'Position'], ['effects', 'Effects']];
 function editorView(p, c, rest) {
   if (!c.generated) return { redirect: `#/c/${c.id}/generate` };
   const g = c.generated;
@@ -338,27 +340,28 @@ function editorView(p, c, rest) {
           <div id="notes" class="notes" aria-live="polite"></div>
         </section>
         <form class="controls" id="ctl" novalidate aria-label="Edit slide ${i + 1}">
-          <fieldset><legend>Text</legend>
+          <div class="ctl-tabs" role="group" aria-label="Show controls">${EDITOR_PANELS.map(([k, l]) => `<button type="button" class="tab${editorState.panel === k ? ' on' : ''}" data-panel="${k}" aria-pressed="${editorState.panel === k}">${l}</button>`).join('')}</div>
+          <fieldset data-p="text"${editorState.panel === 'text' ? ' class="on"' : ''}><legend>Text</legend>
             <label for="e_heading">Heading</label><textarea id="e_heading" rows="3">${U.esc(sl.heading)}</textarea>
             <label for="e_body">Body</label><textarea id="e_body" rows="3" placeholder="Optional">${U.esc(sl.body)}</textarea>
             <p class="hint">*asterisks* highlight words.</p>
           </fieldset>
-          <p class="scope small">${overrides ? `${overrides} change${overrides > 1 ? 's' : ''} on this slide only.` : 'Changes apply to this slide only.'}</p>
-          <div class="row gap wrap"><button type="button" class="btn small" id="applyAll"${overrides ? '' : ' disabled'}>Apply this slide's style to all slides</button><button type="button" class="btn small ghost" id="resetSlide"${overrides ? '' : ' disabled'}>Reset to the look</button></div>
-          <fieldset><legend>Typography</legend>
+          <div class="ctl-scope"><p class="scope small">${overrides ? `${overrides} change${overrides > 1 ? 's' : ''} on this slide only.` : 'Changes apply to this slide only.'}</p>
+          <div class="row gap wrap"><button type="button" class="btn small" id="applyAll"${overrides ? '' : ' disabled'}>Apply this slide's style to all slides</button><button type="button" class="btn small ghost" id="resetSlide"${overrides ? '' : ' disabled'}>Reset to the look</button></div></div>
+          <fieldset data-p="type"${editorState.panel === 'type' ? ' class="on"' : ''}><legend>Typography</legend>
             ${fontSel('fontPrimary', 'Heading font')}
             ${fontSel('fontSecondary', 'Body font')}${ctl.sel('headStyle', 'Heading style', [['normal', 'Regular'], ['italic', 'Italic']])}
             ${ctl.range('headSize', 'Heading size', 32, 160)}${ctl.sel('headWeight', 'Heading weight', [300, 400, 500, 600, 700, 800, 900].map((w) => [w, String(w)]))}
             ${ctl.range('bodySize', 'Body size', 20, 72)}
             ${ctl.check('uppercase', 'Capitals')}
           </fieldset>
-          <fieldset><legend>Colour</legend><div class="colors">${ctl.color('colorText', 'Heading')}${ctl.color('colorSecondary', 'Body')}${ctl.color('highlightColor', 'Highlight')}${ctl.color('bgColor', 'Background')}</div></fieldset>
-          <fieldset><legend>Position</legend>
+          <fieldset data-p="colour"${editorState.panel === 'colour' ? ' class="on"' : ''}><legend>Colour</legend><div class="colors">${ctl.color('colorText', 'Heading')}${ctl.color('colorSecondary', 'Body')}${ctl.color('highlightColor', 'Highlight')}${ctl.color('bgColor', 'Background')}</div></fieldset>
+          <fieldset data-p="position"${editorState.panel === 'position' ? ' class="on"' : ''}><legend>Position</legend>
             ${ctl.seg('position', 'Vertical', [['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']])}
             ${ctl.seg('align', 'Alignment', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']])}
             ${ctl.range('margin', 'Margins', 32, 200)}${ctl.range('gap', 'Spacing', 0, 80)}
           </fieldset>
-          <fieldset><legend>Effects</legend>
+          <fieldset data-p="effects"${editorState.panel === 'effects' ? ' class="on"' : ''}><legend>Effects</legend>
             ${ctl.seg('textBg', 'Text background', [['none', 'None'], ['box', 'Card'], ['band', 'Bands'], ['gradient', 'Fade']])}
             ${ctl.range('bgOpacity', 'Opacity', 0, 1, 0.05)}
             ${ctl.range('shadow', 'Shadow', 0, 1, 0.05)}
@@ -369,6 +372,7 @@ function editorView(p, c, rest) {
       </div></div>`,
     async mount(root) {
       const fmtW = fmt.w, fmtH = fmt.h; void fmtW; void fmtH;
+      V.trackStage(U.$('.stage', root), U.$('.editor', root));
       V.drawCanvases(root);
       const media = c.media.find((m) => m.id === sl.mediaId);
       const img = media ? await Media.image(media.id) : null;
@@ -411,6 +415,13 @@ function editorView(p, c, rest) {
         saved(); App.render(); U.toast('Style applied to all slides');
       });
       U.$('#resetSlide', root).addEventListener('click', () => { sl.style = {}; saved(); App.render(); });
+      U.$$('[data-panel]', root).forEach((b) => b.addEventListener('click', () => {
+        editorState.panel = b.dataset.panel;
+        U.$$('[data-panel]', root).forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+        U.$$('#ctl fieldset[data-p]', root).forEach((f) => f.classList.toggle('on', f.dataset.p === editorState.panel));
+      }));
+      /* Swipe the slide on touch screens. */
+      swipe(stage, (dir) => { const j = i + dir; if (j >= 0 && j < g.slides.length) App.go(`#/c/${c.id}/editor/${j}`); });
       U.$('#cmpBtn', root).addEventListener('click', () => { editorState.compare = !editorState.compare; App.render(); });
       const cs = U.$('#cmpSel', root); if (cs) cs.addEventListener('change', () => { editorState.compareDs = cs.value; App.render(); });
       const uc = U.$('#useCmp', root); if (uc) uc.addEventListener('click', () => { c.dsId = cmpDs.id; editorState.compare = false; saved(); App.render(); U.toast(`Now using the look ${cmpDs.name}`); });
@@ -421,6 +432,19 @@ function editorView(p, c, rest) {
       });
     },
   };
+}
+
+/* Horizontal swipe on a touch screen: calls onSwipe(+1) for next (swipe left), onSwipe(-1) for previous. */
+function swipe(el, onSwipe) {
+  if (!el) return;
+  let x0 = null, y0 = 0;
+  el.addEventListener('touchstart', (e) => { if (e.touches.length !== 1) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe(dx < 0 ? 1 : -1);
+  }, { passive: true });
 }
 
 /* ---------- Preview ---------- */
@@ -435,7 +459,7 @@ function previewView(p, c) {
   return {
     title: 'Preview',
     html: `<div class="page">${V.steps(c, 'preview')}
-      <header class="page-head"><div><h1>Preview</h1><p class="muted">How it will look in the feed. Use the arrows or the slide row.</p></div><div class="row gap"><a class="btn ghost" href="#/c/${c.id}/editor/${previewIdx}">Edit this slide</a><a class="btn primary" href="#/c/${c.id}/export">Export</a></div></header>
+      <header class="page-head"><div><h1>Preview</h1><p class="muted">How it will look in the feed. Swipe, use the arrows or the slide row.</p></div><div class="row gap"><a class="btn ghost" href="#/c/${c.id}/editor/${previewIdx}">Edit this slide</a><a class="btn primary" href="#/c/${c.id}/export">Export</a></div></header>
       <div class="preview-layout">
         <div class="phone" aria-roledescription="carousel" aria-label="${U.esc(c.title)}">
           <div class="ph-head"><span class="avatar" aria-hidden="true">${U.esc((p.info.creator || '?')[0])}</span><strong>${U.esc(p.info.handle || p.info.creator)}</strong></div>
@@ -456,6 +480,7 @@ function previewView(p, c) {
       U.$('#pvPrev', root).addEventListener('click', () => goTo(previewIdx - 1));
       U.$('#pvNext', root).addEventListener('click', () => goTo(previewIdx + 1));
       U.$$('[data-go]', root).forEach((b) => b.addEventListener('click', () => goTo(+b.dataset.go)));
+      swipe(pv, (dir) => { const j = previewIdx + dir; if (j >= 0 && j < g.slides.length) goTo(j); });
       App.onKey((e) => { if (e.key === 'ArrowRight' && previewIdx < g.slides.length - 1) goTo(previewIdx + 1); if (e.key === 'ArrowLeft' && previewIdx > 0) goTo(previewIdx - 1); });
     },
   };

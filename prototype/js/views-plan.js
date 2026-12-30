@@ -59,6 +59,17 @@ Views.calendar = () => {
     const today = iso(d) === now.toISOString().slice(0, 10);
     cells.push(`<div class="cal-cell${today ? ' today' : ''}" data-date="${iso(d)}"><span class="cal-day">${d}</span>${its.map((x) => `<div class="cal-item st-${x.status} pc-${colour(x.pillar)}" draggable="true" data-id="${x.id}" data-kind="${x.kind}" title="${U.esc(x.pillar || 'No pillar')}">${U.esc(x.title)}</div>`).join('')}<button class="cal-add" data-add="${iso(d)}" aria-label="Plan something on ${d}">+</button></div>`);
   }
+  /* Agenda: the same month as a list, used instead of the grid on narrow phones. Moving uses a native date picker, since drag and drop does not work on touch. */
+  const agenda = [];
+  for (let d = 1; d <= days; d++) {
+    const its = items.filter((x) => x.date === iso(d));
+    const dt = new Date(y, m, d);
+    const today = iso(d) === now.toISOString().slice(0, 10);
+    agenda.push(`<li class="ag-day${today ? ' today' : ''}${its.length ? '' : ' ag-empty'}"><div class="ag-date"><span class="ag-wd">${dt.toLocaleDateString('en-GB', { weekday: 'short' })}</span><span class="ag-n">${d}</span></div>
+      <div class="ag-items">${its.length ? its.map((x) => `<div class="ag-item st-${x.status} pc-${colour(x.pillar)}"><span class="ag-title"><strong>${U.esc(x.title)}</strong><span class="muted small">${U.esc(x.pillar || 'No pillar')} · ${x.status === 'published' ? 'Exported' : U.cap(x.status)}</span></span>
+        <label class="ag-move"><span class="sr-only">Move ${U.esc(x.title)} to another day</span><input type="date" value="${x.date}" data-move="${U.esc(x.id)}" data-kind="${x.kind}"></label></div>`).join('') : `<span class="muted small">${today ? 'Today · nothing planned' : 'Nothing planned'}</span>`}</div>
+      <button class="ag-add" data-add="${iso(d)}" aria-label="Plan something on ${dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}">+</button></li>`);
+  }
   const weeks = [];
   for (let s = 1; s <= days; s += 7) { const n = items.filter((x) => { const dd = +x.date.slice(8); return x.date.slice(0, 7) === iso(1).slice(0, 7) && dd >= s && dd < s + 7; }).length; weeks.push([s, Math.min(days, s + 6), n]); }
   const todayIso = now.toISOString().slice(0, 10);
@@ -66,11 +77,12 @@ Views.calendar = () => {
   return {
     title: 'Calendar', nav: 'calendar',
     html: `<div class="page wide">${phase2}
-      <header class="page-head"><div><h1>Content calendar</h1><p class="muted">A planning tool: drag posts between days. Nothing is published automatically.</p></div>
+      <header class="page-head"><div><h1>Content calendar</h1><p class="muted">A planning tool: drag posts between days (on a phone, tap Move). Nothing is published automatically.</p></div>
         <div class="row gap"><button class="btn ghost" id="prev" aria-label="Previous month">←</button><strong class="month">${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</strong><button class="btn ghost" id="next" aria-label="Next month">→</button></div></header>
       ${gaps.length ? `<div class="callout warn"><strong>Gaps in consistency:</strong> ${gaps.map((w) => `${w[0]}–${w[1]} (${w[2]} planned)`).join(', ')}. Your strategy suggests about 3 posts a week.</div>` : ''}
       <div class="legend">${ps.map((x, i) => `<span><i class="pc-${i}"></i>${U.esc(x.name)}</span>`).join('')}<span><i class="st-idea-k"></i>Idea</span><span><i class="st-draft-k"></i>Draft</span><span><i class="st-published-k"></i>Exported</span></div>
       <div class="cal" role="grid" aria-label="Month">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="cal-h" role="columnheader">${d}</div>`).join('')}${cells.join('')}</div>
+      <ol class="agenda" aria-label="${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} as a list">${agenda.join('')}</ol>
     </div>`,
     mount(root) {
       U.$('#prev', root).addEventListener('click', () => { calMonth = new Date(y, m - 1, 1); App.render(); });
@@ -87,6 +99,14 @@ Views.calendar = () => {
           drag = null; Store.save(); App.render();
         });
       });
+      U.$$('[data-move]', root).forEach((inp) => inp.addEventListener('click', () => { try { if (inp.showPicker) inp.showPicker(); } catch { /* picker opens natively */ } }));
+      U.$$('[data-move]', root).forEach((inp) => inp.addEventListener('change', () => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) return;
+        const x = inp.dataset.kind === 'cal' ? p.calendar.find((e) => e.id === inp.dataset.move) : p.contents.find((e) => e.id === inp.dataset.move);
+        if (!x) return;
+        if (inp.dataset.kind === 'cal') x.date = inp.value; else x.plannedDate = inp.value;
+        Store.save(); U.toast('Moved to ' + U.fmtDate(inp.value)); App.render();
+      }));
       U.$$('[data-add]', root).forEach((b) => b.addEventListener('click', () => {
         const t = prompt('What do you plan to post?'); if (!t || !t.trim()) return;
         const pl = prompt(`Pillar? (${ps.map((x, i) => i + 1 + ' ' + x.name).join(', ')})`, '1');
