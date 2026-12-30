@@ -196,6 +196,7 @@ output { font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 4
 .tpl-btn:hover canvas { transform: translateY(-2px); }
 .tpl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
 .tpl-name { font-weight: 600; margin-top: 6px; }
+@media (max-width: 600px) { .tpl-grid { grid-template-columns: 1fr 1fr; gap: 12px; } .tpl-btn .muted { font-size: 12px; } } /* two starters per row on phones, not one huge one */
 dialog.modal { border: 0; border-radius: 16px; padding: 0; background: var(--panel); color: var(--ink); max-width: min(980px, 94vw); width: 100%; box-shadow: 0 30px 80px rgba(0,0,0,.35); }
 dialog.modal::backdrop { background: rgba(20,18,16,.55); }
 .dlg { padding: 24px; }
