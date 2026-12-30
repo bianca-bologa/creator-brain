@@ -9,7 +9,8 @@ import { parseStory, type Story } from '@/lib/content';
 import { AnglesResult, ImageAnalysisResult, type JobKind } from '@/shared/ai/schemas';
 import type { CaptionRow, ContentProjectRow, CtaRow, Database, HookRow, Json, Lang, MediaAssetRow, SlideRow } from '@/types/db';
 import { Uuid } from '../validation/common';
-import { ContentFormat } from '../validation/content';
+import type { SlideOverrides } from '@/lib/editor';
+import { ContentFormat, SlideStyle, parseSlideStyle } from '../validation/content';
 import { toView, type AiJobView } from './aiJobs';
 import { RepoError, fromPostgrest } from './errors';
 
@@ -34,6 +35,7 @@ export type ContentView = {
   keywords: string;
   lang: Lang;
   generatedAt: string | null;
+  exportedAt: string | null;
   analysisJobId: string | null;
   anglesJobId: string | null;
   generateJobId: string | null;
@@ -50,7 +52,7 @@ const parseAngle = (v: unknown): Angle | null => { const r = AngleSchema.safePar
 export const toContentView = (r: ContentProjectRow): ContentView => ({
   id: r.id, projectId: r.project_id, title: r.title, format: ContentFormat.safeParse(r.format).success ? r.format : 'ig-carousel', status: r.status,
   story: parseStory(r.story), angles: parseAngles(r.angles), chosenAngle: parseAngle(r.chosen_angle), lookId: r.look_id,
-  hashtags: r.hashtags, keywords: r.keywords, lang: r.lang, generatedAt: r.generated_at,
+  hashtags: r.hashtags, keywords: r.keywords, lang: r.lang, generatedAt: r.generated_at, exportedAt: r.exported_at ?? null,
   analysisJobId: r.analysis_job_id ?? null, anglesJobId: r.angles_job_id ?? null, generateJobId: r.generate_job_id ?? null,
   createdAt: r.created_at, updatedAt: r.updated_at,
 });
@@ -199,8 +201,6 @@ export async function latestContentJob(db: Db, userId: string, contentId: string
 /* ---------- generated content ---------- */
 
 
-const objOf = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-
 export async function listGenerated(db: Db, userId: string, contentId: string): Promise<Generated> {
   const uid = uidOf(userId), cid = id(contentId);
   const [h, s, c, a] = await Promise.all([
@@ -212,7 +212,7 @@ export async function listGenerated(db: Db, userId: string, contentId: string): 
   for (const r of [h, s, c, a]) if (r.error) throw fromPostgrest(r.error);
   return {
     hooks: ((h.data ?? []) as HookRow[]).map((r) => ({ id: r.id, position: r.position, text: r.text, type: r.type, why: r.why, selected: r.selected, lang: r.lang })),
-    slides: ((s.data ?? []) as SlideRow[]).map((r) => ({ id: r.id, position: r.position, mediaId: r.media_asset_id, role: r.role, heading: r.heading, body: r.body, style: objOf(r.style), lang: r.lang })),
+    slides: ((s.data ?? []) as SlideRow[]).map((r) => ({ id: r.id, position: r.position, mediaId: r.media_asset_id, role: r.role, heading: r.heading, body: r.body, style: parseSlideStyle(r.style), lang: r.lang })),
     captions: ((c.data ?? []) as CaptionRow[]).map((r) => ({ id: r.id, position: r.position, kind: r.kind, text: r.text, selected: r.selected, lang: r.lang })),
     ctas: ((a.data ?? []) as CtaRow[]).map((r) => ({ id: r.id, position: r.position, type: r.type, text: r.text, selected: r.selected, lang: r.lang })),
   };
@@ -253,4 +253,22 @@ export async function selectOption(db: Db, userId: string, table: 'hooks' | 'cap
   if (clear.error) throw fromPostgrest(clear.error);
   const set = await db.from(table).update({ selected: true }).eq('user_id', uid).eq('content_project_id', cid).eq('id', rid);
   if (set.error) throw fromPostgrest(set.error);
+}
+
+/** Replaces a slide's own style changes ({} = follow the look again). Validated strictly. */
+export async function updateSlideStyle(db: Db, userId: string, contentId: string, slideId: string, style: SlideOverrides): Promise<void> {
+  const clean = SlideStyle.parse(style);
+  const { data, error } = await db.from('slides').update({ style: clean as unknown as Json })
+    .eq('user_id', uidOf(userId)).eq('content_project_id', id(contentId)).eq('id', id(slideId)).select('id');
+  if (error) throw fromPostgrest(error);
+  if (!data?.length) throw new RepoError('not_found');
+}
+
+/** Marks a post as exported (the Studio list shows it); editing stays possible. */
+export async function markExported(db: Db, userId: string, contentId: string, at: Date = new Date()): Promise<ContentView> {
+  const { data, error } = await db.from('content_projects').update({ status: 'exported', exported_at: at.toISOString() })
+    .eq('user_id', uidOf(userId)).eq('id', id(contentId)).select('*').maybeSingle();
+  if (error) throw fromPostgrest(error);
+  if (!data) throw new RepoError('not_found');
+  return toContentView(data as ContentProjectRow);
 }

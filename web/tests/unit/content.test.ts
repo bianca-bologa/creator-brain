@@ -61,11 +61,12 @@ describe('steps and resuming', () => {
     expect(resumeHref({ ...base, mediaCount: 3 })).toBe(`/studio/${C}/story`);
     expect(resumeHref({ ...base, mediaCount: 3, hasStory: true })).toBe(`/studio/${C}/angles`);
     expect(resumeHref({ ...base, hasStory: true, hasAngle: true })).toBe(`/studio/${C}/content`);
-    expect(resumeHref({ ...base, generated: true })).toBe(`/studio/${C}/content`);
+    expect(resumeHref({ ...base, generated: true })).toBe(`/studio/${C}/editor`);
   });
   it('later steps open only when the earlier ones are done', () => {
-    expect(reachableSteps(base)).toMatchObject({ media: true, story: false, angles: false, content: false, editor: false });
-    expect(reachableSteps({ ...base, mediaCount: 1, hasStory: true, generated: true })).toMatchObject({ story: true, angles: true, content: true, editor: true, export: false });
+    expect(reachableSteps(base)).toMatchObject({ media: true, story: false, angles: false, content: false, editor: false, preview: false, export: false });
+    expect(reachableSteps({ ...base, mediaCount: 1, hasStory: true, hasAngle: true })).toMatchObject({ content: true, editor: false, preview: false, export: false });
+    expect(reachableSteps({ ...base, mediaCount: 1, hasStory: true, generated: true })).toMatchObject({ story: true, angles: true, content: true, editor: true, preview: true, export: true });
   });
 });
 

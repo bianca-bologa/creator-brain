@@ -6,6 +6,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { MediaItem, StudioItem } from '@/lib/contentViews';
+import { effectiveStyle, type SlideOverrides } from '@/lib/editor';
 import { DEFAULT_STYLE, type LookStyle } from '@/lib/looks/style';
 import {
   MAX_MEDIA, PREVIEW_MAX_BYTES, contentFolder, isImageType, isOwnMediaPath, originalPath, parseStory, previewPath, titleFromStory,
@@ -74,11 +75,11 @@ export async function loadStudio(ctx: AuthedContext, projectId: string, limit = 
   }
   const urls = await signedUrls(ctx.db, [...firstOf.values()].map(displayPath).filter((p): p is string => !!p));
   /* The first slide's text of generated posts (one query per generated post, at most a few on a phone screen). */
-  const firstSlides = new Map<string, { heading: string; body: string }>();
+  const firstSlides = new Map<string, { heading: string; body: string; style: SlideOverrides }>();
   await Promise.all(contents.filter((c) => c.generateJobId).slice(0, 30).map(async (c) => {
     const g = await listGenerated(ctx.db, ctx.user.id, c.id);
     const s = g.slides[0];
-    if (s) firstSlides.set(c.id, { heading: s.heading, body: s.body });
+    if (s) firstSlides.set(c.id, { heading: s.heading, body: s.body, style: s.style });
   }));
   return contents.map((c) => {
     const first = firstOf.get(c.id);
@@ -87,7 +88,8 @@ export async function loadStudio(ctx: AuthedContext, projectId: string, limit = 
     return {
       id: c.id, title: c.title, format: c.format, status: c.status, updatedAt: c.updatedAt,
       mediaCount: count.get(c.id) ?? 0, hasStory: !!c.story.story.trim(), hasAngle: !!c.chosenAngle, generated: !!c.generatedAt,
-      thumb: first ? { url: shown ? urls[shown] ?? null : null, video: first.kind === 'video', heading: slide?.heading ?? '', body: slide?.body ?? '', style: effectiveLook(lc, c.lookId).style } : null,
+      thumb: first ? { url: shown ? urls[shown] ?? null : null, video: first.kind === 'video', heading: slide?.heading ?? '', body: slide?.body ?? '', style: effectiveStyle(effectiveLook(lc, c.lookId).style, slide?.style) } : null,
+      exportedAt: c.exportedAt,
     };
   });
 }

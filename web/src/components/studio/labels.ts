@@ -18,3 +18,8 @@ export function editedAgo(L: Translator, locale: Locale, iso: string, now = new 
   const ms = now.getTime() - new Date(iso).getTime();
   return L('studio.edited', { ago: ms < 86_400_000 ? timeAgo(locale, iso, now) : L('studio.onDate', { date: formatDate(locale, iso) }) });
 }
+
+/** "5 minutes ago" within a day, else the date (for "last exported"). */
+export function agoOrDate(locale: Locale, iso: string, now = new Date()) {
+  return now.getTime() - new Date(iso).getTime() < 86_400_000 ? timeAgo(locale, iso, now) : formatDate(locale, iso);
+}

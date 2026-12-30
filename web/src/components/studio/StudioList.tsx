@@ -11,7 +11,7 @@ import { format as formatOf, resumeHref } from '@/lib/content';
 import type { StudioItem } from '@/lib/contentViews';
 import { useToast } from '../useToast';
 import { SlideCanvas } from './SlideCanvas';
-import { editedAgo, formatLabel, statusLabel, titleOf } from './labels';
+import { agoOrDate, editedAgo, formatLabel, statusLabel, titleOf } from './labels';
 
 export function StudioList({ locale, items }: { locale: Locale; items: StudioItem[] }) {
   const L = translator(locale);
@@ -47,7 +47,7 @@ export function StudioList({ locale, items }: { locale: Locale; items: StudioIte
                 </Link>
                 <h2 className="h4"><Link href={href}>{title}</Link></h2>
                 <p className="muted small">{formatLabel(L, it.format)} · {L('studio.media', { n: it.mediaCount })} · <span className={`badge ${it.status === 'exported' ? 'ok' : it.status === 'ready' ? 'info' : ''}`}>{statusLabel(L, it.status)}</span></p>
-                <p className="muted small">{editedAgo(L, locale, it.updatedAt)}</p>
+                <p className="muted small" suppressHydrationWarning>{editedAgo(L, locale, it.updatedAt)}{it.exportedAt ? ` · ${L('studio.exportedOn', { date: agoOrDate(locale, it.exportedAt) })}` : ''}</p>
                 <div className="row gap">
                   <Link className="btn small" href={href}>{L('common.continue')}</Link>
                   <button type="button" className="btn small ghost danger" onClick={() => void remove(it)} disabled={busy === it.id} aria-label={L('studio.deleteNamed', { title })}>{L('common.delete')}</button>

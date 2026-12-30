@@ -11,6 +11,7 @@ import {
   type MediaItem, type UploadTicket,
 } from '@/server/services/content';
 import { editGenerated, regenerate, runAngles, startGenerate } from '@/server/services/contentAi';
+import { exportSources, recordExport, type ExportSource } from '@/server/services/editor';
 
 export type ContentFail = { ok: false; error: 'generic' | 'invalid' | 'limit' | 'not_found' | 'conflict' };
 const fail = (where: string, e: unknown): ContentFail => {
@@ -93,4 +94,17 @@ export async function regenerateAction(contentId: string): Promise<{ ok: true; j
 export async function editGeneratedAction(contentId: string, edit: unknown): Promise<{ ok: true } | ContentFail> {
   const ctx = await requireUser();
   try { await editGenerated(ctx, String(contentId), edit); return { ok: true }; } catch (e) { return fail('edit', e); }
+}
+
+/** Fresh signed URLs of the original photos, right before an export. */
+export async function exportSourcesAction(contentId: string): Promise<{ ok: true; sources: ExportSource[] } | ContentFail> {
+  const ctx = await requireUser();
+  try { return { ok: true, sources: await exportSources(ctx, String(contentId)) }; } catch (e) { return fail('export sources', e); }
+}
+
+/** After a download or share: the post is marked exported (the Studio list shows it). No revalidation: it would
+   re-render the export screen and re-sign its photo URLs, and the Studio pages are dynamic anyway. */
+export async function recordExportAction(contentId: string): Promise<{ ok: true; exportedAt: string } | ContentFail> {
+  const ctx = await requireUser();
+  try { const c = await recordExport(ctx, String(contentId)); return { ok: true, exportedAt: c.exportedAt ?? new Date().toISOString() }; } catch (e) { return fail('record export', e); }
 }
