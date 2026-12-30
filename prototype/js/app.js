@@ -132,6 +132,7 @@ const App = (() => {
     I18n.bind(root);
     if (view.mount) view.mount(root);
     Speech.enhance(root);
+    U.autogrowAll(root);
   }
 
   window.addEventListener('hashchange', render);
