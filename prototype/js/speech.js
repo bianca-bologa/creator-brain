@@ -7,20 +7,22 @@ const Speech = (() => {
   const supported = !!SR;
   let rec = null, active = null; // active = { btn, targetId, el, base, interim }
 
-  const LANGS = { english: 'en-US', romanian: 'ro-RO', română: 'ro-RO', romana: 'ro-RO', german: 'de-DE', french: 'fr-FR', spanish: 'es-ES', italian: 'it-IT' };
+  /* Project "primary language" is free text, so accept common spellings in English and Romanian. */
+  const LANGS = { english: 'en-GB', engleză: 'en-GB', engleza: 'en-GB', romanian: 'ro-RO', română: 'ro-RO', romana: 'ro-RO', german: 'de-DE', germană: 'de-DE', germana: 'de-DE', french: 'fr-FR', franceză: 'fr-FR', franceza: 'fr-FR', spanish: 'es-ES', spaniolă: 'es-ES', spaniola: 'es-ES', italian: 'it-IT', italiană: 'it-IT', italiana: 'it-IT' };
+  /* Dictation language: the one chosen in Settings, else the project's language, else the app language (ro-RO or en-GB). */
   function lang() {
     const s = Store.state.settings.dictationLang;
     if (s && s !== 'auto') return s;
     const p = Store.project();
     const l = p && String(p.info.language || '').trim().toLowerCase();
-    return (l && LANGS[l]) || navigator.language || 'en-US';
+    return (l && LANGS[l]) || I18n.speech;
   }
 
   const mic = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3z"/><path d="M19 11a7 7 0 01-14 0M12 18v3"/></svg>';
 
   function labelFor(el) {
-    if (el.id) { const l = document.querySelector(`label[for="${el.id}"]`); if (l) return l.textContent.replace(/optional/i, '').trim(); }
-    return el.getAttribute('aria-label') || el.placeholder || 'this field';
+    if (el.id) { const l = document.querySelector(`label[for="${el.id}"]`); if (l) { const opt = l.querySelector('.opt'); return (opt ? l.textContent.replace(opt.textContent, '') : l.textContent).trim(); } }
+    return el.getAttribute('aria-label') || el.placeholder || L('speech.thisField');
   }
 
   function enhance(root) {
@@ -32,8 +34,8 @@ const Speech = (() => {
       wrap.appendChild(el);
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'mic-btn'; b.innerHTML = mic;
-      b.setAttribute('aria-label', 'Dictate: ' + labelFor(el));
-      b.title = supported ? 'Speak instead of typing' : 'Voice input needs Chrome, Edge or Safari';
+      b.setAttribute('aria-label', L('speech.dictate', { field: labelFor(el) }));
+      b.title = supported ? L('speech.title') : L('speech.needsBrowser');
       b.addEventListener('click', (e) => { e.preventDefault(); toggle(el, b); });
       wrap.appendChild(b);
       if (active && active.targetId && active.targetId === el.id) { active.el = el; active.btn = b; b.classList.add('rec'); b.setAttribute('aria-pressed', 'true'); wrap.classList.add('listening'); }
@@ -54,7 +56,7 @@ const Speech = (() => {
   function stop() { if (rec) { try { rec.stop(); } catch {} } }
 
   function toggle(el, btn) {
-    if (!supported) { U.toast('Voice input is not supported in this browser. Try Chrome, Edge or Safari.', 'error'); return; }
+    if (!supported) { U.toast(L('speech.unsupported'), 'error'); return; }
     if (active && active.el === el) { stop(); return; }
     if (active) stop();
     const base = el.value && !/\s$/.test(el.value) ? el.value + ' ' : el.value;
@@ -74,8 +76,8 @@ const Speech = (() => {
       write(active.base + fin + (interim ? (fin ? ' ' : '') + interim : ''));
     };
     rec.onerror = (e) => {
-      const msg = { 'not-allowed': 'Microphone access was blocked. Allow it in the browser’s site settings.', 'service-not-allowed': 'Microphone access was blocked.', 'no-speech': 'No speech heard. Try again closer to the mic.', network: 'Voice input needs an internet connection in this browser.', 'audio-capture': 'No microphone found.' }[e.error];
-      if (msg) U.toast(msg, 'error');
+      const key = { 'not-allowed': 'speech.err.notAllowed', 'service-not-allowed': 'speech.err.serviceNotAllowed', 'no-speech': 'speech.err.noSpeech', network: 'speech.err.network', 'audio-capture': 'speech.err.audioCapture' }[e.error];
+      if (key) U.toast(L(key), 'error');
     };
     rec.onend = () => {
       if (active) {
@@ -86,7 +88,7 @@ const Speech = (() => {
       }
       active = null; rec = null;
     };
-    try { rec.start(); U.toast('Listening… click the mic again to stop.'); } catch (err) { U.toast('Could not start voice input.', 'error'); active = null; }
+    try { rec.start(); U.toast(L('speech.listening')); } catch (err) { U.toast(L('speech.startFailed'), 'error'); active = null; }
   }
 
   return { enhance, supported, stop, lang };

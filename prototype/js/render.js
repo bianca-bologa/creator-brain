@@ -5,6 +5,24 @@
 const Render = (() => {
   const BASE = 1080;
 
+  /* Canvas text does not trigger web-font downloads the way HTML does, and the Romanian letters ă ș ț live in the
+     separate latin-ext files. Load both subsets of the look's fonts before drawing, or the first paint (and an export)
+     would use a fallback font for those letters. */
+  const SAMPLE = 'AaBb ȘȚșțĂăÂâÎî';
+  const fontCache = new Map();
+  function loadFont(spec) {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    if (!fontCache.has(spec)) fontCache.set(spec, Promise.race([document.fonts.load(spec, SAMPLE).catch(() => null), new Promise((r) => setTimeout(r, 2500))]));
+    return fontCache.get(spec);
+  }
+  function ready(ds, slide) {
+    const s = Object.assign({}, Data.DEFAULT_DS, ds || {}, (slide && slide.style) || {});
+    return Promise.all([
+      loadFont(`${s.headStyle === 'italic' ? 'italic ' : ''}${s.headWeight} 40px ${s.fontPrimary}`),
+      loadFont(`${s.bodyWeight} 40px ${s.fontSecondary}`),
+    ]);
+  }
+
   function cover(ctx, img, w, h) {
     if (!img) {
       const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#3a3a44'); g.addColorStop(1, '#16161c');
@@ -16,11 +34,18 @@ const Render = (() => {
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
   }
 
+  /* Splits on whitespace and on *highlight* markers. A piece that touches the previous one with no space between
+     (e.g. the "." in "*chef*.") is marked `glue`: drawn right after it and never moved to a new line on its own. */
   function words(text) {
-    const out = []; let hl = false;
+    const out = []; let hl = false, gap = true;
     String(text || '').split(/(\*)/).forEach((t) => {
       if (t === '*') { hl = !hl; return; }
-      t.split(/\s+/).filter(Boolean).forEach((w) => out.push({ w, hl }));
+      if (/^\s/.test(t)) gap = true;
+      t.split(/\s+/).forEach((w, i) => {
+        if (i > 0) gap = true;
+        if (w) { out.push({ w, hl, glue: !gap && out.length > 0 }); gap = false; }
+      });
+      if (/\s$/.test(t)) gap = true;
     });
     return out;
   }
@@ -32,9 +57,13 @@ const Render = (() => {
       if (!ws.length) return;
       const space = ctx.measureText(' ').width;
       let line = [], width = 0;
-      ws.forEach((wd) => {
+      ws.forEach((wd, i) => {
         wd.width = ctx.measureText(wd.w).width;
-        if (line.length && width + space + wd.width > maxW) { lines.push({ words: line, width }); line = []; width = 0; }
+        if (wd.glue && line.length) { line.push(wd); width += wd.width; return; }
+        /* Width of this word plus any pieces glued to it, so "acțiunii." moves to the next line as one unit. */
+        let unit = wd.width;
+        for (let j = i + 1; j < ws.length && ws[j].glue; j++) unit += ctx.measureText(ws[j].w).width;
+        if (line.length && width + space + unit > maxW) { lines.push({ words: line, width }); line = []; width = 0; }
         if (line.length) width += space;
         line.push(wd); width += wd.width;
       });
@@ -75,7 +104,7 @@ const Render = (() => {
     if (opts.videoPlaceholder) {
       ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = '#fff'; ctx.font = `600 ${40 * k}px Helvetica, Arial`; ctx.textAlign = 'center';
-      ctx.fillText('Video · overlay editing comes in a later phase', w / 2, h / 2); ctx.restore(); return { notes };
+      ctx.fillText(L('render.video'), w / 2, h / 2); ctx.restore(); return { notes };
     }
 
     const tall = h / w > 1.6;
@@ -122,7 +151,7 @@ const Render = (() => {
           else if (s.position === 'bottom') { g = ctx.createLinearGradient(0, y0 - 220 * k, 0, h); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(0.3, `rgba(${col},${strength * 0.6})`); g.addColorStop(1, `rgba(${col},${strength})`); }
           else { g = ctx.createLinearGradient(0, y0 - 200 * k, 0, y0 + blockH + 200 * k); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(0.5, `rgba(${col},${strength * 0.85})`); g.addColorStop(1, `rgba(${col},0)`); }
           ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-          notes.push(`Added a soft ${dark ? 'dark' : 'light'} contrast fade so the text stays readable on this photo (contrast was ${cr.toFixed(1)}:1). Your look is unchanged.`);
+          notes.push(L(dark ? 'render.fadeDark' : 'render.fadeLight', { ratio: I18n.num(cr, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }));
         }
       }
     }
@@ -153,7 +182,8 @@ const Render = (() => {
         }
         const space = ctx.measureText(' ').width;
         let x = x0;
-        ln.words.forEach((wd) => {
+        ln.words.forEach((wd, wi) => {
+          if (wi > 0 && !wd.glue) x += space;
           ctx.shadowColor = 'transparent';
           if (wd.hl && s.highlightStyle === 'marker') { ctx.fillStyle = s.highlightColor; rr(ctx, x - 6 * k, ty - size * 0.04, wd.width + 12 * k, size * 1.08, 6 * k); ctx.fill(); }
           if (s.shadow > 0 && !(wd.hl && s.highlightStyle === 'marker')) { ctx.shadowColor = `rgba(0,0,0,${0.35 + s.shadow * 0.4})`; ctx.shadowBlur = s.shadow * 28 * k; ctx.shadowOffsetY = s.shadow * 4 * k; }
@@ -162,7 +192,7 @@ const Render = (() => {
           ctx.fillText(wd.w, x, ty);
           ctx.shadowColor = 'transparent';
           if (wd.hl && s.highlightStyle === 'underline') { ctx.fillStyle = s.highlightColor; ctx.fillRect(x, ty + size * 0.98, wd.width, Math.max(2, size * 0.07)); }
-          x += wd.width + space;
+          x += wd.width;
         });
         y += lh + bandGap;
       });
@@ -172,7 +202,7 @@ const Render = (() => {
     y += gap;
     drawLines(bl, bodyFont, bLH, s.colorSecondary, s.bodySize * k, y, 0);
 
-    if (y0 < (s.position === 'top' ? 0 : margin * 0.3) || y0 + blockH > h) notes.push('The text is longer than fits on this slide. Shorten it or reduce the size.');
+    if (y0 < (s.position === 'top' ? 0 : margin * 0.3) || y0 + blockH > h) notes.push(L('render.tooLong'));
     ctx.restore();
     return { notes };
   }
@@ -189,14 +219,16 @@ const Render = (() => {
     const lum = lumRgb([r, g, b]);
     const zones = { top: regionStats(ctx, 0, 0, 36, 15), center: regionStats(ctx, 0, 15, 36, 15), bottom: regionStats(ctx, 0, 30, 36, 15) };
     const calm = Object.entries(zones).sort((a, b2) => a[1].std - b2[1].std)[0][0];
-    const tone = b > r + 15 && b > g ? 'cool blue' : r > b + 20 ? 'warm' : g > r + 10 && g > b ? 'green' : 'neutral';
-    const brightness = lum > 0.45 ? 'bright' : lum > 0.18 ? 'mid-tone' : 'dark';
+    const tone = b > r + 15 && b > g ? 'cool' : r > b + 20 ? 'warm' : g > r + 10 && g > b ? 'green' : 'neutral';
+    const brightness = lum > 0.45 ? 'bright' : lum > 0.18 ? 'mid' : 'dark';
     const std = Object.fromEntries(Object.entries(zones).map(([k, v]) => [k, v.std]));
-    return { brightness, tone, calm, std, lum, summary: `${U.cap(brightness)}, ${tone} photo; calmest area for text: ${calm}.` };
+    /* brightness, tone and calm are ids; the summary is written in the app language at analysis time. */
+    return { brightness, tone, calm, std, lum, summary: L('render.photoSummary', { brightness: L('render.bright.' + brightness), tone: L('render.tone.' + tone), area: L('posTo.' + calm) }) };
   }
 
   /* ---------- Export ---------- */
-  function toBlob(img, slide, ds, w, h, type, quality) {
+  async function toBlob(img, slide, ds, w, h, type, quality) {
+    await ready(ds, slide);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     draw(c, img, slide, ds);
     return new Promise((res) => c.toBlob(res, type, quality));
@@ -234,5 +266,5 @@ const Render = (() => {
     return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
   }
 
-  return { draw, analyze, toBlob, zip, lumHex, contrast };
+  return { draw, ready, analyze, toBlob, zip, lumHex, contrast };
 })();

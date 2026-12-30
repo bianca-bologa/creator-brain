@@ -1,7 +1,9 @@
 {
   "name": "Creator Brain",
   "short_name": "Creator Brain",
-  "description": "Clickable prototype: from a photo and its story to an on-brand post.",
+  "description": "Prototip interactiv: de la o fotografie și povestea ei la o postare în stilul tău.",
+  "lang": "ro",
+  "dir": "ltr",
   "id": "./",
   "start_url": "./",
   "scope": "./",

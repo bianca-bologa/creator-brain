@@ -15,10 +15,11 @@ const Jobs = (() => {
 })();
 
 const App = (() => {
+  /* [route, label key, icon]. Labels are looked up at render time so a language change applies at once. */
   const NAV = [
-    { group: 'Workspace', items: [['dashboard', 'Dashboard', 'M3 12l9-8 9 8M5 10v10h14V10'], ['projects', 'My projects', 'M3 7h7l2 2h9v11H3z']] },
-    { group: 'Create', items: [['studio', 'Content Studio', 'M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4'], ['brand', 'Brand identity', 'M12 3a9 9 0 100 18c1 0 1.5-.8 1.2-1.6-.4-1 .3-1.9 1.3-1.9H17a4 4 0 004-4c0-5-4-10.5-9-10.5zM7.5 11.5h.01M10 7.5h.01M15 7.5h.01'], ['strategy', 'Creator strategy', 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3']] },
-    { group: 'Plan · phase 2', items: [['plan', 'Content strategy', 'M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z'], ['calendar', 'Calendar', 'M4 5h16v16H4zM4 9h16M9 3v4M15 3v4'], ['analytics', 'Analytics', 'M4 20V10M10 20V4M16 20v-7M22 20H2']] },
+    { group: 'nav.g.workspace', items: [['dashboard', 'nav.dashboard', 'M3 12l9-8 9 8M5 10v10h14V10'], ['projects', 'nav.projects', 'M3 7h7l2 2h9v11H3z']] },
+    { group: 'nav.g.create', items: [['studio', 'nav.studio', 'M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4'], ['brand', 'nav.brand', 'M12 3a9 9 0 100 18c1 0 1.5-.8 1.2-1.6-.4-1 .3-1.9 1.3-1.9H17a4 4 0 004-4c0-5-4-10.5-9-10.5zM7.5 11.5h.01M10 7.5h.01M15 7.5h.01'], ['strategy', 'nav.strategy', 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3']] },
+    { group: 'nav.g.plan', items: [['plan', 'nav.plan', 'M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z'], ['calendar', 'nav.calendar', 'M4 5h16v16H4zM4 9h16M9 3v4M15 3v4'], ['analytics', 'nav.analytics', 'M4 20V10M10 20V4M16 20v-7M22 20H2']] },
   ];
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="${d}"/></svg>`;
 
@@ -35,51 +36,52 @@ const App = (() => {
   const GEAR = 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z';
   const navItem = (id) => NAV.flatMap((g) => g.items).find((x) => x[0] === id);
   /* Phone navigation (below 900 px): a bottom tab bar for the primary destinations, everything else in "More". */
-  const TABS = [['dashboard', 'Home'], ['studio', 'Studio'], ['new', 'Create'], ['brand', 'Looks'], ['calendar', 'Calendar']];
+  const TABS = [['dashboard', 'tab.home'], ['studio', 'tab.studio'], ['new', 'tab.create'], ['brand', 'tab.looks'], ['calendar', 'tab.calendar']];
   const MORE = ['strategy', 'plan', 'analytics', 'projects'];
   const tabFor = (active) => (active === 'c' ? 'studio' : TABS.some((t) => t[0] === active) ? active : 'more');
 
   function shell(active, inner) {
     const p = Store.project();
     const ps = Store.state.projects.filter((x) => x.onboarded);
-    const projectOptions = () => `${ps.map((x) => `<option value="${U.esc(x.id)}"${p && x.id === p.id ? ' selected' : ''}>${U.esc(x.info.name)}</option>`).join('')}<option value="__new">+ New project…</option>`;
+    const projectOptions = () => `${ps.map((x) => `<option value="${U.esc(x.id)}"${p && x.id === p.id ? ' selected' : ''}>${U.esc(x.info.name)}</option>`).join('')}<option value="__new">${U.esc(L('shell.newProjectOption'))}</option>`;
     const tab = tabFor(active);
     return `<div class="shell">
       <header class="topbar">
-        <a class="topbar-logo" href="#/dashboard" aria-label="Creator Brain, dashboard"><span class="logo" aria-hidden="true"></span></a>
-        <div class="topbar-project"><label for="projectSelectTop" class="sr-only">Current project</label><select id="projectSelectTop" data-project-select>${projectOptions()}</select></div>
+        <a class="topbar-logo" href="#/dashboard" aria-label="${U.esc(L('shell.logoLabel'))}"><span class="logo" aria-hidden="true"></span></a>
+        <div class="topbar-project"><label for="projectSelectTop" class="sr-only">${L('shell.currentProject')}</label><select id="projectSelectTop" data-project-select>${projectOptions()}</select></div>
         ${Theme.cycler()}
-        <a class="top-btn${active === 'settings' ? ' active' : ''}" href="#/settings" aria-label="Settings"${active === 'settings' ? ' aria-current="page"' : ''}>${icon(GEAR)}</a>
+        <a class="top-btn${active === 'settings' ? ' active' : ''}" href="#/settings" aria-label="${U.esc(L('nav.settings'))}"${active === 'settings' ? ' aria-current="page"' : ''}>${icon(GEAR)}</a>
       </header>
-      <aside class="sidebar" aria-label="Main">
+      <aside class="sidebar" aria-label="${U.esc(L('shell.main'))}">
         <a class="brand" href="#/dashboard"><span class="logo" aria-hidden="true"></span><span>Creator Brain</span></a>
         <div class="switcher">
-          <label for="projectSelect" class="sr-only">Current project</label>
+          <label for="projectSelect" class="sr-only">${L('shell.currentProject')}</label>
           <select id="projectSelect" data-project-select>${projectOptions()}</select>
         </div>
-        <a class="btn primary block" href="#/new">${icon('M12 5v14M5 12h14')}Create new content</a>
-        <nav>${NAV.map((g) => `<p class="nav-group">${g.group}</p>${g.items.map(([id, label, d]) => `<a href="#/${id}" class="nav-link${active === id ? ' active' : ''}"${active === id ? ' aria-current="page"' : ''}>${icon(d)}<span>${label}</span></a>`).join('')}`).join('')}</nav>
+        <a class="btn primary block" href="#/new">${icon('M12 5v14M5 12h14')}${L('common.createContent')}</a>
+        <nav>${NAV.map((g) => `<p class="nav-group">${L(g.group)}</p>${g.items.map(([id, label, d]) => `<a href="#/${id}" class="nav-link${active === id ? ' active' : ''}"${active === id ? ' aria-current="page"' : ''}>${icon(d)}<span>${L(label)}</span></a>`).join('')}`).join('')}</nav>
         <div class="side-foot">
-          <a href="#/settings" class="nav-link${active === 'settings' ? ' active' : ''}">${icon(GEAR)}<span>Settings</span></a>
-          ${Theme.switcher()}
-          <a href="#/settings" class="mock-badge" title="AI responses are generated locally from your inputs. No language model is connected.">Mock AI mode</a>
+          <a href="#/settings" class="nav-link${active === 'settings' ? ' active' : ''}">${icon(GEAR)}<span>${L('nav.settings')}</span></a>
+          <div class="row gap-s wrap">${Theme.switcher()}${I18n.switcher()}</div>
+          <a href="#/settings" class="mock-badge" title="${U.esc(L('shell.mockTitle'))}">${L('shell.mock')}</a>
         </div>
       </aside>
       <main class="main" id="main" tabindex="-1">${inner}</main>
-      <nav class="tabbar" aria-label="Main">
+      <nav class="tabbar" aria-label="${U.esc(L('shell.main'))}">
         ${TABS.map(([id, label]) => {
           const d = id === 'new' ? 'M12 5v14M5 12h14' : navItem(id)[2];
           const on = tab === id;
-          return `<a href="#/${id}" class="tab-link${id === 'new' ? ' tab-create' : ''}${on ? ' active' : ''}"${on ? ' aria-current="page"' : ''}><span class="tab-ico">${icon(d)}</span><span>${label}</span></a>`;
+          return `<a href="#/${id}" class="tab-link${id === 'new' ? ' tab-create' : ''}${on ? ' active' : ''}"${on ? ' aria-current="page"' : ''}><span class="tab-ico">${icon(d)}</span><span>${L(label)}</span></a>`;
         }).join('')}
-        <button type="button" class="tab-link${tab === 'more' && active !== 'settings' ? ' active' : ''}" id="moreBtn" aria-haspopup="dialog" aria-controls="moreSheet"><span class="tab-ico">${icon('M5 12h.01M12 12h.01M19 12h.01')}</span><span>More</span></button>
+        <button type="button" class="tab-link${tab === 'more' && active !== 'settings' ? ' active' : ''}" id="moreBtn" aria-haspopup="dialog" aria-controls="moreSheet"><span class="tab-ico">${icon('M5 12h.01M12 12h.01M19 12h.01')}</span><span>${L('tab.more')}</span></button>
       </nav>
       <dialog class="sheet" id="moreSheet" aria-labelledby="moreTitle">
-        <div class="sheet-head"><h2 id="moreTitle" class="h3">More</h2><button type="button" class="btn ghost small" data-close-sheet>Close</button></div>
-        <nav class="sheet-nav" aria-label="More pages">${MORE.map((id) => { const [, label, d] = navItem(id); return `<a href="#/${id}" class="nav-link${active === id ? ' active' : ''}"${active === id ? ' aria-current="page"' : ''}>${icon(d)}<span>${label}</span></a>`; }).join('')}
-          <a href="#/settings" class="nav-link${active === 'settings' ? ' active' : ''}">${icon(GEAR)}<span>Settings</span></a></nav>
-        <div class="sheet-foot"><div class="row between gap"><span class="small muted">Theme</span>${Theme.switcher('sheet')}</div>
-          <a href="#/settings" class="mock-badge">Mock AI mode · no language model connected</a></div>
+        <div class="sheet-head"><h2 id="moreTitle" class="h3">${L('tab.more')}</h2><button type="button" class="btn ghost small" data-close-sheet>${L('common.close')}</button></div>
+        <nav class="sheet-nav" aria-label="${U.esc(L('shell.morePages'))}">${MORE.map((id) => { const [, label, d] = navItem(id); return `<a href="#/${id}" class="nav-link${active === id ? ' active' : ''}"${active === id ? ' aria-current="page"' : ''}>${icon(d)}<span>${L(label)}</span></a>`; }).join('')}
+          <a href="#/settings" class="nav-link${active === 'settings' ? ' active' : ''}">${icon(GEAR)}<span>${L('nav.settings')}</span></a></nav>
+        <div class="sheet-foot"><div class="row between gap"><span class="small muted">${L('theme.label')}</span>${Theme.switcher('sheet')}</div>
+          <div class="row between gap"><span class="small muted">${L('lang.label')}</span>${I18n.switcher('sheet')}</div>
+          <a href="#/settings" class="mock-badge">${L('shell.mockLong')}</a></div>
       </dialog>
     </div>`;
   }
@@ -107,6 +109,7 @@ const App = (() => {
     const focusId = document.activeElement && document.activeElement.id;
     root.innerHTML = view.shell === false ? `<main class="solo" id="main" tabindex="-1">${view.html}</main>` : shell(view.nav || route, view.html);
     document.title = (view.title ? view.title + ' · ' : '') + 'Creator Brain';
+    document.documentElement.lang = I18n.lang;
     const key = location.hash;
     if (key !== lastKey) { window.scrollTo(0, 0); const m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); lastKey = key; }
     else { window.scrollTo(0, scrollY); const m = document.querySelector('.main'); if (m) m.scrollTop = prevMainScroll; if (focusId && document.getElementById(focusId)) document.getElementById(focusId).focus({ preventScroll: true }); }
@@ -126,6 +129,7 @@ const App = (() => {
     U.$$('[data-href]', root).forEach((el) => el.addEventListener('click', () => go(el.dataset.href)));
     keyHandler = null;
     Theme.bind(root);
+    I18n.bind(root);
     if (view.mount) view.mount(root);
     Speech.enhance(root);
   }
@@ -133,15 +137,16 @@ const App = (() => {
   window.addEventListener('hashchange', render);
   document.addEventListener('DOMContentLoaded', () => {
     Theme.apply();
+    /* Load latin and latin-ext files up front (the sample has the Romanian letters), so canvases draw ș ț ă with the real font. */
     const faces = ['Inter', 'Fraunces', 'Plus Jakarta Sans'].flatMap((f) => [`400 20px "${f}"`, `700 20px "${f}"`]).concat(['italic 400 20px "Fraunces"', 'italic 400 20px "Inter"']);
-    Promise.race([Promise.all(faces.map((f) => document.fonts.load(f))), U.sleep(1500)]).finally(render);
+    Promise.race([Promise.all(faces.map((f) => document.fonts.load(f, 'Aa ȘȚșțĂăÂâÎî'))), U.sleep(1500)]).finally(render);
   });
   return { render, go, icon, onKey };
 })();
 
 /* Light / dark / system theme. Stored per browser. */
 const Theme = (() => {
-  const opts = [['system', 'System', 'M4 5h16v11H4zM9 20h6M12 16v4'], ['light', 'Light', 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4'], ['dark', 'Dark', 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z']];
+  const opts = [['system', 'theme.system', 'M4 5h16v11H4zM9 20h6M12 16v4'], ['light', 'theme.light', 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4'], ['dark', 'theme.dark', 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z']];
   const get = () => Store.state.settings.theme || 'system';
   const BG = { light: '#f7f5f2', dark: '#141312' };
   function apply() {
@@ -153,13 +158,13 @@ const Theme = (() => {
       m.content = BG[t === 'system' ? sys : t];
     });
   }
-  const switcher = (cls = '') => `<div class="theme-switch ${cls}" role="radiogroup" aria-label="Theme">${opts.map(([v, l, d]) => `<label title="${l} theme"><input type="radio" name="theme-${cls || 'side'}" value="${v}" data-theme-set${get() === v ? ' checked' : ''}><span><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="${d}"/></svg><span class="sr-only">${l}</span></span></label>`).join('')}</div>`;
+  const switcher = (cls = '') => `<div class="theme-switch ${cls}" role="radiogroup" aria-label="${U.esc(L('theme.label'))}">${opts.map(([v, l, d]) => `<label title="${U.esc(L('theme.title', { name: L(l) }))}"><input type="radio" name="theme-${cls || 'side'}" value="${v}" data-theme-set${get() === v ? ' checked' : ''}><span><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="${d}"/></svg><span class="sr-only">${L(l)}</span></span></label>`).join('')}</div>`;
   /* One button that cycles System -> Light -> Dark; used in the compact phone top bar. */
   const cyclerInner = () => {
     const i = opts.findIndex((o) => o[0] === get()), [, l, d] = opts[i], next = opts[(i + 1) % opts.length][1];
-    return { html: `<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="${d}"/></svg>`, label: `Theme: ${l}. Switch to ${next}` };
+    return { html: `<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="${d}"/></svg>`, label: L('theme.cycle', { current: L(l), next: L(next) }) };
   };
-  const cycler = () => { const c = cyclerInner(); return `<button type="button" class="top-btn" data-theme-cycle aria-label="${c.label}" title="${c.label}">${c.html}</button>`; };
+  const cycler = () => { const c = cyclerInner(); return `<button type="button" class="top-btn" data-theme-cycle aria-label="${U.esc(c.label)}" title="${U.esc(c.label)}">${c.html}</button>`; };
   function set(v) {
     Store.state.settings.theme = v; Store.save(); apply();
     U.$$(`[data-theme-set][value="${v}"]`).forEach((x) => { x.checked = true; });
@@ -176,18 +181,18 @@ const Theme = (() => {
   return { apply, switcher, cycler, bind, get };
 })();
 
-Views.notfound = () => ({ title: 'Not found', html: `<div class="page narrow"><h1>Page not found</h1><p><a href="#/dashboard">Back to the dashboard</a></p></div>` });
+Views.notfound = () => ({ title: L('notfound.title'), html: `<div class="page narrow"><h1>${L('notfound.h1')}</h1><p><a href="#/dashboard">${L('notfound.back')}</a></p></div>` });
 
 /* Shared view helpers */
 const V = {
   md(t) { return String(t || '').split('\n').filter((x) => x.trim()).map((x) => `<p>${U.esc(x).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</p>`).join(''); },
-  loading(msg) { return `<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span><div><strong>${U.esc(msg)}</strong><p class="muted">Mock AI is composing this from your project. In the real app this is a server-side model call.</p></div></div>`; },
-  error(msg, action) { return `<div class="callout error" role="alert"><strong>Something went wrong.</strong> ${U.esc(msg)} <button class="btn small" data-retry="${action}">Try again</button></div>`; },
+  loading(msg) { return `<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span><div><strong>${U.esc(msg)}</strong><p class="muted">${L('common.loadingMock')}</p></div></div>`; },
+  error(msg, action) { return `<div class="callout error" role="alert"><strong>${L('common.errorTitle')}</strong> ${U.esc(msg)} <button class="btn small" data-retry="${action}">${L('common.retry')}</button></div>`; },
   empty(title, text, cta) { return `<div class="empty"><div class="empty-art" aria-hidden="true"></div><h2>${U.esc(title)}</h2><p class="muted">${U.esc(text)}</p>${cta || ''}</div>`; },
   steps(content, current) {
-    const st = [['story', 'Media'], ['story', 'Story'], ['angles', 'Angle'], ['generate', 'Content'], ['editor', 'Design'], ['preview', 'Preview'], ['export', 'Export']];
+    const st = [['story', 'step.media'], ['story', 'step.story'], ['angles', 'step.angle'], ['generate', 'step.content'], ['editor', 'step.design'], ['preview', 'step.preview'], ['export', 'step.export']].map(([r, k]) => [r, L(k)]);
     const reach = { story: true, angles: !!(content.story && content.story.story), generate: !!content.angle, editor: !!content.generated, preview: !!content.generated, export: !!content.generated };
-    return `<ol class="flow-steps" aria-label="Content steps">${st.map(([r, l], i) => {
+    return `<ol class="flow-steps" aria-label="${U.esc(L('step.label'))}">${st.map(([r, l], i) => {
       const href = i === 0 ? `#/new/${content.id}` : `#/c/${content.id}/${r}`;
       const idx = i === 0 ? 'media' : r;
       const on = idx === current;
@@ -202,7 +207,7 @@ const V = {
     new ResizeObserver(set).observe(stage);
     set();
   },
-  dsFor(p, c) { return p.designSystems.find((d) => d.id === (c && c.dsId)) || p.designSystems.find((d) => d.id === p.defaultDs) || p.designSystems[0] || { id: null, name: 'Default', style: Data.DEFAULT_DS }; },
+  dsFor(p, c) { return p.designSystems.find((d) => d.id === (c && c.dsId)) || p.designSystems.find((d) => d.id === p.defaultDs) || p.designSystems[0] || { id: null, name: L('look.default'), style: Data.DEFAULT_DS }; },
   /* Canvases carry data-* describing what to draw; this draws them after the HTML is mounted. */
   async drawCanvases(root) {
     const p = Store.project();
@@ -221,6 +226,7 @@ const V = {
       }
       if (spec.media) img = await Media.image(spec.media);
       if (spec.ds && p) { const d = p.designSystems.find((x) => x.id === spec.ds); ds = d ? d.style : ds; }
+      await Render.ready(ds || Data.DEFAULT_DS, slide);
       Render.draw(cv, img, slide, ds || Data.DEFAULT_DS);
     }
   },
