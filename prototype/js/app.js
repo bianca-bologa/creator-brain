@@ -32,25 +32,55 @@ const App = (() => {
 
   function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 
+  const GEAR = 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z';
+  const navItem = (id) => NAV.flatMap((g) => g.items).find((x) => x[0] === id);
+  /* Phone navigation (below 900 px): a bottom tab bar for the primary destinations, everything else in "More". */
+  const TABS = [['dashboard', 'Home'], ['studio', 'Studio'], ['new', 'Create'], ['brand', 'Looks'], ['calendar', 'Calendar']];
+  const MORE = ['strategy', 'plan', 'analytics', 'projects'];
+  const tabFor = (active) => (active === 'c' ? 'studio' : TABS.some((t) => t[0] === active) ? active : 'more');
+
   function shell(active, inner) {
     const p = Store.project();
     const ps = Store.state.projects.filter((x) => x.onboarded);
+    const projectOptions = () => `${ps.map((x) => `<option value="${U.esc(x.id)}"${p && x.id === p.id ? ' selected' : ''}>${U.esc(x.info.name)}</option>`).join('')}<option value="__new">+ New project…</option>`;
+    const tab = tabFor(active);
     return `<div class="shell">
+      <header class="topbar">
+        <a class="topbar-logo" href="#/dashboard" aria-label="Creator Brain, dashboard"><span class="logo" aria-hidden="true"></span></a>
+        <div class="topbar-project"><label for="projectSelectTop" class="sr-only">Current project</label><select id="projectSelectTop" data-project-select>${projectOptions()}</select></div>
+        ${Theme.cycler()}
+        <a class="top-btn${active === 'settings' ? ' active' : ''}" href="#/settings" aria-label="Settings"${active === 'settings' ? ' aria-current="page"' : ''}>${icon(GEAR)}</a>
+      </header>
       <aside class="sidebar" aria-label="Main">
         <a class="brand" href="#/dashboard"><span class="logo" aria-hidden="true"></span><span>Creator Brain</span></a>
         <div class="switcher">
           <label for="projectSelect" class="sr-only">Current project</label>
-          <select id="projectSelect">${ps.map((x) => `<option value="${x.id}"${p && x.id === p.id ? ' selected' : ''}>${U.esc(x.info.name)}</option>`).join('')}<option value="__new">+ New project…</option></select>
+          <select id="projectSelect" data-project-select>${projectOptions()}</select>
         </div>
         <a class="btn primary block" href="#/new">${icon('M12 5v14M5 12h14')}Create new content</a>
         <nav>${NAV.map((g) => `<p class="nav-group">${g.group}</p>${g.items.map(([id, label, d]) => `<a href="#/${id}" class="nav-link${active === id ? ' active' : ''}"${active === id ? ' aria-current="page"' : ''}>${icon(d)}<span>${label}</span></a>`).join('')}`).join('')}</nav>
         <div class="side-foot">
-          <a href="#/settings" class="nav-link${active === 'settings' ? ' active' : ''}">${icon('M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z')}<span>Settings</span></a>
+          <a href="#/settings" class="nav-link${active === 'settings' ? ' active' : ''}">${icon(GEAR)}<span>Settings</span></a>
           ${Theme.switcher()}
           <a href="#/settings" class="mock-badge" title="AI responses are generated locally from your inputs. No language model is connected.">Mock AI mode</a>
         </div>
       </aside>
       <main class="main" id="main" tabindex="-1">${inner}</main>
+      <nav class="tabbar" aria-label="Main">
+        ${TABS.map(([id, label]) => {
+          const d = id === 'new' ? 'M12 5v14M5 12h14' : navItem(id)[2];
+          const on = tab === id;
+          return `<a href="#/${id}" class="tab-link${id === 'new' ? ' tab-create' : ''}${on ? ' active' : ''}"${on ? ' aria-current="page"' : ''}><span class="tab-ico">${icon(d)}</span><span>${label}</span></a>`;
+        }).join('')}
+        <button type="button" class="tab-link${tab === 'more' && active !== 'settings' ? ' active' : ''}" id="moreBtn" aria-haspopup="dialog" aria-controls="moreSheet"><span class="tab-ico">${icon('M5 12h.01M12 12h.01M19 12h.01')}</span><span>More</span></button>
+      </nav>
+      <dialog class="sheet" id="moreSheet" aria-labelledby="moreTitle">
+        <div class="sheet-head"><h2 id="moreTitle" class="h3">More</h2><button type="button" class="btn ghost small" data-close-sheet>Close</button></div>
+        <nav class="sheet-nav" aria-label="More pages">${MORE.map((id) => { const [, label, d] = navItem(id); return `<a href="#/${id}" class="nav-link${active === id ? ' active' : ''}"${active === id ? ' aria-current="page"' : ''}>${icon(d)}<span>${label}</span></a>`; }).join('')}
+          <a href="#/settings" class="nav-link${active === 'settings' ? ' active' : ''}">${icon(GEAR)}<span>Settings</span></a></nav>
+        <div class="sheet-foot"><div class="row between gap"><span class="small muted">Theme</span>${Theme.switcher('sheet')}</div>
+          <a href="#/settings" class="mock-badge">Mock AI mode · no language model connected</a></div>
+      </dialog>
     </div>`;
   }
 
@@ -81,11 +111,18 @@ const App = (() => {
     if (key !== lastKey) { window.scrollTo(0, 0); const m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); lastKey = key; }
     else { window.scrollTo(0, scrollY); const m = document.querySelector('.main'); if (m) m.scrollTop = prevMainScroll; if (focusId && document.getElementById(focusId)) document.getElementById(focusId).focus({ preventScroll: true }); }
 
-    const sel = document.getElementById('projectSelect');
-    if (sel) sel.addEventListener('change', () => {
+    U.$$('[data-project-select]', root).forEach((sel) => sel.addEventListener('change', () => {
       if (sel.value === '__new') { go('#/onboarding/new'); return; }
       Store.state.activeId = sel.value; Store.save(); go('#/dashboard');
-    });
+    }));
+    const sheet = document.getElementById('moreSheet');
+    if (sheet) {
+      document.getElementById('moreBtn').addEventListener('click', () => sheet.showModal());
+      U.$$('a, [data-close-sheet]', sheet).forEach((a) => a.addEventListener('click', () => sheet.close()));
+      sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
+    }
+    /* Keep the current content step visible when the step list scrolls sideways on phones. */
+    U.$$('.flow-steps', root).forEach((ol) => { const on = U.$('li.on', ol); if (on && ol.scrollWidth > ol.clientWidth) ol.scrollLeft = on.offsetLeft - 16; });
     U.$$('[data-href]', root).forEach((el) => el.addEventListener('click', () => go(el.dataset.href)));
     keyHandler = null;
     Theme.bind(root);
@@ -106,18 +143,37 @@ const App = (() => {
 const Theme = (() => {
   const opts = [['system', 'System', 'M4 5h16v11H4zM9 20h6M12 16v4'], ['light', 'Light', 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4'], ['dark', 'Dark', 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z']];
   const get = () => Store.state.settings.theme || 'system';
+  const BG = { light: '#f7f5f2', dark: '#141312' };
   function apply() {
     const t = get();
     if (t === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+    /* Browser chrome (status bar, address bar) follows the chosen theme, not only the system one. */
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+      const sys = /dark/.test(m.media || '') ? 'dark' : 'light';
+      m.content = BG[t === 'system' ? sys : t];
+    });
   }
   const switcher = (cls = '') => `<div class="theme-switch ${cls}" role="radiogroup" aria-label="Theme">${opts.map(([v, l, d]) => `<label title="${l} theme"><input type="radio" name="theme-${cls || 'side'}" value="${v}" data-theme-set${get() === v ? ' checked' : ''}><span><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="${d}"/></svg><span class="sr-only">${l}</span></span></label>`).join('')}</div>`;
+  /* One button that cycles System -> Light -> Dark; used in the compact phone top bar. */
+  const cyclerInner = () => {
+    const i = opts.findIndex((o) => o[0] === get()), [, l, d] = opts[i], next = opts[(i + 1) % opts.length][1];
+    return { html: `<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="${d}"/></svg>`, label: `Theme: ${l}. Switch to ${next}` };
+  };
+  const cycler = () => { const c = cyclerInner(); return `<button type="button" class="top-btn" data-theme-cycle aria-label="${c.label}" title="${c.label}">${c.html}</button>`; };
+  function set(v) {
+    Store.state.settings.theme = v; Store.save(); apply();
+    U.$$(`[data-theme-set][value="${v}"]`).forEach((x) => { x.checked = true; });
+    const c = cyclerInner();
+    U.$$('[data-theme-cycle]').forEach((b) => { b.innerHTML = c.html; b.setAttribute('aria-label', c.label); b.title = c.label; });
+  }
   function bind(root) {
-    U.$$('[data-theme-set]', root).forEach((r) => r.addEventListener('change', () => {
-      Store.state.settings.theme = r.value; Store.save(); apply();
-      U.$$(`[data-theme-set][value="${r.value}"]`).forEach((x) => { x.checked = true; });
+    U.$$('[data-theme-set]', root).forEach((r) => r.addEventListener('change', () => set(r.value)));
+    U.$$('[data-theme-cycle]', root).forEach((b) => b.addEventListener('click', () => {
+      const i = opts.findIndex((o) => o[0] === get());
+      set(opts[(i + 1) % opts.length][0]);
     }));
   }
-  return { apply, switcher, bind, get };
+  return { apply, switcher, cycler, bind, get };
 })();
 
 Views.notfound = () => ({ title: 'Not found', html: `<div class="page narrow"><h1>Page not found</h1><p><a href="#/dashboard">Back to the dashboard</a></p></div>` });
@@ -138,6 +194,13 @@ const V = {
       const ok = i === 0 || reach[r];
       return `<li class="${on ? 'on' : ''}">${ok && !on ? `<a href="${href}">${l}</a>` : `<span${on ? ' aria-current="step"' : ''}>${l}</span>`}</li>`;
     }).join('')}</ol>`;
+  },
+  /* Publishes the live height of a sticky preview as --stage-h on `host`, so tabs below it can stick right under it on phones. */
+  trackStage(stage, host) {
+    if (!stage || !host || !window.ResizeObserver) return;
+    const set = () => host.style.setProperty('--stage-h', getComputedStyle(stage).position === 'sticky' ? stage.offsetHeight + 'px' : '0px');
+    new ResizeObserver(set).observe(stage);
+    set();
   },
   dsFor(p, c) { return p.designSystems.find((d) => d.id === (c && c.dsId)) || p.designSystems.find((d) => d.id === p.defaultDs) || p.designSystems[0] || { id: null, name: 'Default', style: Data.DEFAULT_DS }; },
   /* Canvases carry data-* describing what to draw; this draws them after the HTML is mounted. */

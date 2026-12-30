@@ -24,6 +24,7 @@ The whole Phase 1 journey, end to end (PRD §15):
 - **Look builder**: 17 font pairings or any of ~50 fonts (by category, with search), 14 palettes or custom colours, colours taken from a photo, 9 text styles, a contrast check, a live preview on your own photos, "Try combinations" grids, and Shuffle with locks.
 - **Voice input**: a mic button on every text field (Web Speech API, in the project language or one set in Settings). In Chrome and Edge the audio goes to Google or Microsoft to be transcribed.
 - **Theme**: System, Light or Dark, from the sidebar, Settings, or the welcome and onboarding pages.
+- **Phones** (below 900 px wide): a top bar (project, theme, settings) and a bottom tab bar (Home, Studio, Create, Looks, Calendar, More) replace the sidebar. In the editor and the Look builder the post stays pinned at the top with the controls in tabs below it. The preview and editor slides swipe, the calendar becomes a day-by-day list with a Move date picker, and dialogs open full screen. Safe areas (notch, home indicator) are respected, fields are 16 px so iOS doesn't zoom, and touch targets are at least 44 px. It can be added to the home screen (`manifest.webmanifest`, icons in `prototype/icons/`; no service worker, so it still needs the network or a local server).
 - **Fonts**: Fraunces and Inter (open licence, from the OneBit design system) for the app. Posts can also use Plus Jakarta Sans and macOS's built-in fonts; fonts a device lacks are hidden.
 - Content Studio: 6 formats, drag-and-drop upload with rejection of unsupported or oversized files, reordering, the story with optional fields, 5 angles plus a challenged weak idea and repetition warnings, 6–7 hooks, slide text for each photo in narrative order, 3 caption styles, CTAs, and hashtags.
 - Visual editor: the real photo with editable overlay text. Changes apply to one slide only, unless you choose apply to all. It includes highlights, an automatic contrast fade and text placement (each one explained), and a side-by-side design comparison.
@@ -49,3 +50,4 @@ The whole Phase 1 journey, end to end (PRD §15):
 | `prototype/js/speech.js` | Voice input on text fields |
 | `prototype/fonts/` | Fraunces, Inter, Plus Jakarta Sans (OFL licences included) |
 | `prototype/js/views-*.js` | Screens |
+| `prototype/manifest.webmanifest`, `prototype/icons/` | Home-screen install (relative paths, works from a subpath) |

@@ -209,10 +209,12 @@ function lookBuilder(id) {
           <div class="tabs builder-tabs" role="tablist" aria-label="Look builder">${tabs.map(([k, l]) => `<button type="button" role="tab" id="bt_${k}" class="tab${builder.tab === k ? ' on' : ''}" aria-selected="${builder.tab === k}" aria-controls="bpanel" data-tab="${k}" tabindex="${builder.tab === k ? 0 : -1}">${l}</button>`).join('')}</div>
           <div id="bpanel" role="tabpanel" aria-labelledby="bt_${builder.tab}">${panel}</div>
         </form>
-        <aside class="ds-preview" aria-label="Live preview">
-          <div class="row between wrap gap"><p class="eyebrow">Live preview</p>
-            <div class="locks small" role="group" aria-label="Keep when shuffling">Shuffle keeps: ${[['fonts', 'fonts'], ['colours', 'colours'], ['style', 'text style']].map(([k, l]) => `<label><input type="checkbox" data-lock="${k}"${builder.locks[k] ? ' checked' : ''}> ${l}</label>`).join('')}</div></div>
+        <div class="ds-pv-head row between wrap gap"><p class="eyebrow">Live preview</p>
+          <div class="locks small" role="group" aria-label="Keep when shuffling">Shuffle keeps: ${[['fonts', 'fonts'], ['colours', 'colours'], ['style', 'text style']].map(([k, l]) => `<label><input type="checkbox" data-lock="${k}"${builder.locks[k] ? ' checked' : ''}> ${l}</label>`).join('')}</div></div>
+        <section class="ds-stage" aria-label="Live preview">
           <div class="three-previews"><canvas id="pvMain" width="432" height="540"></canvas><div class="pv-side"><canvas id="pvA" width="216" height="270"></canvas><canvas id="pvB" width="216" height="270"></canvas></div></div>
+        </section>
+        <aside class="ds-preview" aria-label="Preview options">
           <div class="photo-chips" role="radiogroup" aria-label="Preview photo">${photoChoices.map(([v, l]) => `<label class="chip${builder.photo === v ? ' on' : ''}"><input type="radio" name="pvphoto" value="${v}"${builder.photo === v ? ' checked' : ''}>${U.esc(l)}</label>`).join('')}</div>
           <label for="pvText" class="small">Preview text</label>
           <input id="pvText" value="6 AM. No motivation. *Still showed up.*">
@@ -227,6 +229,7 @@ function lookBuilder(id) {
       </div>
     </div>`,
     async mount(root) {
+      V.trackStage(U.$('.ds-stage', root), U.$('.ds-editor', root));
       U.$$('[data-ff]', root).forEach((e) => { e.style.fontFamily = e.dataset.ff; if (e.dataset.fw) e.style.fontWeight = e.dataset.fw; if (e.dataset.fs) e.style.fontStyle = e.dataset.fs; });
       U.$$('[data-c]', root).forEach((e) => { e.style.background = e.dataset.c; });
       const photoImg = async (v) => (v.startsWith('scene:') ? Data.sceneImage(v.slice(6)) : Media.image(v.slice(6)));
