@@ -121,6 +121,8 @@ Stop or remove it with `launchctl bootout gui/$(id -u)/com.creatorbrain.worker`.
 | `src/prompts.ts` | Fixed system prompts and the untrusted-data user message |
 | `src/images.ts` | Owner-path check, file signature check, size cap |
 | `src/mock.ts` | `AI_MODE=mock` results |
+| `src/mockStrategy.ts` | Mock follow-up questions and strategy built from the creator's answers (ported from `prototype/js/ai.js`) |
+| `src/mockText.ts` | Romanian and English text for the mock strategy |
 | `src/queue.ts` | Supabase calls (the four worker functions and photo download) |
 | `src/contract.ts` | Re-exports the shared contract from `web/src/shared/ai` |
 | `launchd/` | LaunchAgent template |

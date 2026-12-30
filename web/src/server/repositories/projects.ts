@@ -2,9 +2,10 @@
    other. Input is validated with zod here, at the boundary, whatever the caller (server action, route handler). */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, ProjectRow } from '@/types/db';
+import { mergeFollowups, parseFollowups, type Followup } from '@/lib/onboarding';
+import type { Database, Json, ProjectRow } from '@/types/db';
 import { Uuid } from '../validation/common';
-import { ProjectCreate, ProjectUpdate } from '../validation/project';
+import { FollowupAnswers, ProjectCreate, ProjectUpdate } from '../validation/project';
 import { RepoError, fromPostgrest } from './errors';
 
 type Db = SupabaseClient<Database>;
@@ -67,4 +68,49 @@ export async function deleteProject(db: Db, userId: string, projectId: string): 
   const { data, error } = await db.from('projects').delete().eq('user_id', Uuid.parse(userId)).eq('id', id.data).select('id');
   if (error) throw fromPostgrest(error);
   if (!data?.length) throw new RepoError('not_found');
+}
+
+/** The most recently touched project whose onboarding is not finished, so "new project" resumes it. */
+export async function findUnfinishedProject(db: Db, userId: string): Promise<Pick<ProjectRow, 'id' | 'onboarding_step' | 'onboarded'> | null> {
+  const { data, error } = await db.from('projects').select('id, onboarding_step, onboarded')
+    .eq('user_id', Uuid.parse(userId)).eq('onboarded', false).order('updated_at', { ascending: false }).limit(1);
+  if (error) throw fromPostgrest(error);
+  return ((data ?? [])[0] as Pick<ProjectRow, 'id' | 'onboarding_step' | 'onboarded'> | undefined) ?? null;
+}
+
+async function writeFollowups(db: Db, userId: string, projectId: string, patch: { followups: Followup[]; followups_job_id?: string }) {
+  const { data, error } = await db.from('projects').update({ ...patch, followups: patch.followups as unknown as Json })
+    .eq('user_id', Uuid.parse(userId)).eq('id', Uuid.parse(projectId)).select('*').maybeSingle();
+  if (error) throw fromPostgrest(error);
+  if (!data) throw new RepoError('not_found');
+  return data as ProjectRow;
+}
+
+/** Stores the questions of a finished followups job (once per job), keeping answers to questions with the same id. */
+export async function applyFollowupQuestions(db: Db, userId: string, project: ProjectRow, jobId: string, questions: { id: string; question: string }[]): Promise<ProjectRow> {
+  return writeFollowups(db, userId, project.id, { followups: mergeFollowups(parseFollowups(project.followups), questions), followups_job_id: Uuid.parse(jobId) });
+}
+
+/** Saves answers and skips. Only questions that are already stored can be answered; their text cannot be changed. */
+export async function saveFollowupAnswers(db: Db, userId: string, projectId: string, input: unknown): Promise<Followup[]> {
+  const v = FollowupAnswers.parse(input);
+  const project = await getProject(db, userId, projectId);
+  const next = parseFollowups(project.followups).map((q) => ({
+    ...q,
+    answer: q.id in v.answers ? (v.answers[q.id] ?? '') : q.answer,
+    skipped: q.skipped || v.skipped.includes(q.id),
+  }));
+  return parseFollowups((await writeFollowups(db, userId, projectId, { followups: next })).followups);
+}
+
+/** Setup progress for the dashboard checklist: saved looks and generated posts. */
+export async function projectProgress(db: Db, userId: string, projectId: string): Promise<{ looks: number; generated: number }> {
+  const uid = Uuid.parse(userId), pid = Uuid.parse(projectId);
+  const [looks, generated] = await Promise.all([
+    db.from('looks').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('project_id', pid),
+    db.from('content_projects').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('project_id', pid).not('generated_at', 'is', null),
+  ]);
+  if (looks.error) throw fromPostgrest(looks.error);
+  if (generated.error) throw fromPostgrest(generated.error);
+  return { looks: looks.count ?? 0, generated: generated.count ?? 0 };
 }

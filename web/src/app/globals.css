@@ -176,6 +176,83 @@ output { font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 4
 .plus { font-size: 28px; display: block; text-align: center; }
 
 
+/* Onboarding, strategy document and dashboard: ported from prototype/styles.css (step 2). */
+.onboarding { max-width: 860px; margin: 0 auto; padding: 24px 24px 80px; }
+.ob-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+.ob-steps { list-style: none; padding: 0; margin: 0 0 22px; display: flex; gap: 6px; flex-wrap: wrap; }
+.ob-steps li > * { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; font-size: 13px; color: var(--ink-2); text-decoration: none; border: 1px solid var(--line); background: var(--panel); }
+.ob-steps b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); font-size: 12px; }
+.ob-steps li.on > * { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+.ob-steps li.on b { background: var(--ink); color: var(--bg); }
+.ob-steps li.done b { background: var(--ok-soft); color: var(--ok); }
+.ob-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px; box-shadow: var(--shadow); }
+.ob-card .lede { margin-bottom: 24px; }
+.onboarding.wide { max-width: 1120px; }
+.ob-card { --pad: 32px; }
+.ob-bar { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+.ob-bar .ob-back { margin-right: auto; }
+.ob-bar .saved-note { margin-right: 4px; }
+.ob-bar .btn { min-height: 44px; font-size: 15px; }
+.ob-bar .btn[disabled] { opacity: .65; cursor: default; }
+.onboarding > .ob-bar { margin-top: 8px; }
+@media (max-width: 900px) {
+  .ob-bar { position: sticky; bottom: 0; z-index: 20; display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "primary primary" "back exit"; gap: 8px; background: var(--panel); box-shadow: 0 -8px 18px rgba(0, 0, 0, .1); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad)); }
+  .ob-bar .btn { width: 100%; }
+  .ob-bar .ob-primary { grid-area: primary; }
+  .ob-bar .ob-back { grid-area: back; margin: 0; }
+  .ob-bar .ob-exit { grid-area: exit; }
+  .ob-bar .saved-note { display: none; }
+  .onboarding > .ob-bar { --pad: 16px; margin: 12px -16px -48px; }
+}
+@media (max-width: 600px) { .ob-card { --pad: 20px; } }
+.followups { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 18px; }
+.followup { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; margin-bottom: 12px; align-items: end; }
+.followup label { grid-column: 1 / -1; }
+
+.doc-layout { display: grid; grid-template-columns: 220px 1fr; gap: 28px; align-items: start; }
+.toc { position: sticky; top: 20px; display: grid; gap: 2px; font-size: 13px; }
+.toc a { color: var(--ink-2); text-decoration: none; padding: 4px 8px; border-radius: 6px; }
+.toc a:hover { background: var(--panel-2); color: var(--ink); }
+.doc-section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 20px 22px; margin-bottom: 14px; scroll-margin-top: 16px; }
+.doc-section:focus { outline: 2px solid var(--accent); }
+.num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--panel-2); font-size: 12px; margin-right: 10px; color: var(--ink-2); }
+.prose p { margin-bottom: 8px; max-width: 72ch; }
+.fact, .hypo { border-radius: var(--r-s); padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
+.fact { background: var(--ok-soft); } .hypo { background: var(--ai-soft); }
+.fact .tag, .hypo .tag { margin-bottom: 6px; background: transparent; padding: 0; }
+.fact p, .hypo p { margin-bottom: 4px; }
+.edit-sec label { margin-top: 10px; }
+.history { margin-top: 10px; } .history summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.versions { padding-left: 18px; }
+.versions li { margin-bottom: 10px; }
+.skeleton-doc { margin-top: 10px; }
+
+.setup .progress { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin: 4px 0 14px; }
+.setup .progress span { display: block; height: 100%; background: var(--accent); }
+.checklist { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.checklist li { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.check { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); flex: none; }
+.checklist li.ok .check { background: var(--ok); border-color: var(--ok); box-shadow: inset 0 0 0 3px var(--panel); }
+.checklist li.ok span:not(.check) { color: var(--ink-2); text-decoration: line-through; }
+.content-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.content-row { display: flex; gap: 12px; align-items: center; text-decoration: none; color: var(--ink); padding: 6px; border-radius: var(--r-s); }
+.content-row:hover { background: var(--panel-2); }
+.content-row > span { display: grid; }
+.content-row canvas { width: 48px; }
+.pillars { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.pillars li { display: grid; grid-template-columns: 60px 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+.pillars .bar { height: 6px; border-radius: 9px; background: var(--accent); display: block; max-width: 60px; }
+.small-prose p { font-size: 14px; }
+
+/* Web additions: bars drawn as SVG (the production CSP allows no inline style attributes). */
+.mb { margin-bottom: 16px; }
+svg.meter { display: block; width: 100%; height: 6px; }
+svg.meter .track { fill: var(--panel-2); } svg.meter .fill { fill: var(--accent); }
+.pillars svg.meter { max-width: 60px; }
+.setup svg.meter { margin: 4px 0 14px; border-radius: 99px; }
+.ob-bar a.btn[aria-disabled] { pointer-events: none; opacity: .65; }
+@media (max-width: 900px) { .ob-steps li > a, .ob-steps li > span { min-width: 44px; min-height: 44px; justify-content: center; } }
+
 /* Responsive */
 @media (max-width: 1180px) {
   .editor { grid-template-columns: 90px 1fr; }
@@ -465,3 +542,4 @@ ul.project-grid { list-style: none; padding: 0; margin: 0; }
 ul.project-grid > li.card { margin: 0; }
 dialog { outline: none; }
 @media (max-width: 900px) { .shell { grid-template-rows: auto 1fr; align-content: start; } }
+

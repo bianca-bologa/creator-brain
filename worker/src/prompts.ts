@@ -2,7 +2,7 @@
    it. User text and photos are untrusted data: they go into the user message as JSON inside <creator_data>, with
    "<" escaped so the data cannot close the tag, and as image blocks. The model has no tools, and its answer is only
    accepted through the JSON schema. */
-import type { JobKind, Lang } from './contract.ts';
+import { STRATEGY_SECTIONS, STRATEGY_SECTION_GUIDE, type JobKind, type Lang } from './contract.ts';
 
 export type ImageBlock = { mediaId: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; base64: string };
 
@@ -14,9 +14,13 @@ const LANGUAGE: Record<Lang, string> = {
   ro: [
     'Write every text value in natural, contemporary Romanian as used on Instagram and TikTok in Romania, addressing the creator informally ("tu").',
     'Write Romanian WITHOUT diacritics, always: a instead of ă and â, i instead of î, s instead of ș, t instead of ț. Example: "Inotul de dimineata m-a ajutat sa ma simt bine." This is a product rule.',
-    'Use Romanian quotation marks „…” and Romanian hashtags and local references. Write natively; do not translate from English.',
+    'Use Romanian quotation marks „…” and Romanian hashtags and local references (lei, Romanian cities, Romanian brands when the creator names them). Write natively; do not translate from English.',
+    'Romanian phrases to avoid: "cea mai buna versiune a ta", "iesi din zona de confort", "no pain, no gain", "calatoria ta" used vaguely, "nu renunta niciodata", "totul e posibil", "secretul succesului", "transforma-ti viata", "fii tu insati".',
   ].join('\n'),
-  en: 'Write every text value in natural British English. Write natively for an English-speaking audience.',
+  en: [
+    'Write every text value in natural British English. Write natively for an English-speaking audience.',
+    'English phrases to avoid: "rise and grind", "unlock your potential", "level up", "game-changer", "your journey" used vaguely, "best version of yourself", "in today\'s fast-paced world", "elevate", "embrace", "dive in", "no pain, no gain".',
+  ].join('\n'),
 };
 
 const RULES = `You are Creator Brain, a social media strategist, creative director and copywriter for one creator.
@@ -32,9 +36,37 @@ Safety rules:
 - Describe photos only as they appear. Do not identify real people by name, and do not guess sensitive traits (health, ethnicity, religion, politics, sexuality).
 - Answer only with the structured output requested. No other text.`;
 
+const FOLLOWUPS_TASK = [
+  'Task: read the onboarding answers in <creator_data> (project.info, profile, audience, objectives, extra and followupAnswers already given).',
+  'Find the information that is still missing or too vague to write a strategy that fits this creator, and ask at most 3 short, focused follow-up questions about it, the most important first.',
+  'Good gaps to ask about: content the creator refuses to make (if they show their children: what about the kids must never be shown, such as faces, names or school); the one frustration their ideal follower complains about most; one concrete goal for the next 12 months (a follower number, an income, or a first brand deal); how they talk, as a friend would describe it; how many posts a week they can realistically make in a busy week.',
+  'Never ask about something already answered. One thing per question. Ask the way a friend would, plainly, without jargon.',
+  'Give each question a short stable English id: refuse, problems, goal, style or time when it is one of those, otherwise another short lowercase word.',
+  'If nothing important is missing, ask exactly one question about the realistic posting rhythm (id "time").',
+].join('\n');
+
+const STRATEGY_TASK = [
+  'Task: write this creator\'s Creator Strategy Document from the answers in <creator_data>. It becomes the context for every later post, so it must describe this creator, not creators in general.',
+  'Grounding:',
+  '- Every section must use specifics from the answers: their activities, their audience, their goals, their own words. Quote short phrases of theirs where it helps.',
+  '- "said" restates only what the creator stated (profile, audience, objectives, extra, followupAnswers). Never put an inference in "said". Leave it empty when they said nothing relevant.',
+  '- "hypothesis" holds what you infer: likely segments, assumptions, dependencies. Phrase it as something to check against real data. Leave it empty when there is none.',
+  '- Respect what they refuse to make and what they are not comfortable showing. Never recommend it.',
+  '- Where answers are missing, say what is missing instead of inventing it.',
+  'Goals and numbers:',
+  '- When followers, objectives.followerTarget and objectives.followerDate are given, compute the months from "today" to that date, the multiplier (target / current) and the steady monthly growth rate it needs ((target / current) ^ (1 / months) - 1). Say whether that is realistic or ambitious (above about 15% a month is ambitious) and that this is arithmetic, not a forecast.',
+  '- Assess an income target honestly against the current audience size, and name what it depends on (engagement, niche, brand fit). Never promise or predict followers, reach or income.',
+  '- Distinguish content for attention, engagement, trust, followers and monetisation; say which formats and experiments serve which.',
+  'Pillars: 2 to 5 content pillars built from what they enjoy and their audience; shares add up to 100. The "pillars" section body lists them, one per line: "**Name** (NN% of posts) — why". Give every pillar a recurring series and concrete post ideas.',
+  'Tone of voice: build it from their communication style and personality. Do and don\'t lists, in their register.',
+  'Sections (all 14, each with body, said and hypothesis):',
+  ...STRATEGY_SECTIONS.map((k) => `- ${k}: ${STRATEGY_SECTION_GUIDE[k]}`),
+  'Format: short paragraphs and short lines; **bold** is allowed for names; no headings, no emojis, no hashtags.',
+].join('\n');
+
 const TASKS: Record<JobKind, string> = {
-  followups: 'Task: read the onboarding answers and ask at most 3 short, focused follow-up questions about the most important missing information (for example content the creator refuses to make, the audience\'s problems, a concrete goal, or communication style). Give each a short id.',
-  strategy: 'Task: write the Creator Strategy Document with all 14 sections (positioning, unique value proposition, audience profile, personas, content pillars, formats, publishing frequency, community building, follower growth, brand partnerships, monetisation roadmap, tone of voice, recurring series, content experiments). For audience, personas, growth and monetisation put what the creator said in "said" and your hypotheses in "hypothesis". Assess the goals with their assumptions and dependencies, with growth arithmetic where numbers are given, and promise nothing. Also return 2 to 5 content pillars whose shares add up to 100.',
+  followups: FOLLOWUPS_TASK,
+  strategy: STRATEGY_TASK,
   image_analysis: 'Task: for each photo (identified by its mediaId), describe what is in it and its mood in one sentence, list main subjects, rate brightness and colour tone, pick the calmest area for overlay text, and list cautions such as faces or important details that text must not cover. Never suggest altering the photo.',
   angles: 'Task: propose 4 to 6 distinct creative angles for this post, each with an approach, the objective it serves, a sample opening line in the creator\'s voice and why it fits this creator and audience. Include exactly one weak or repetitive idea marked weak=true with a stronger alternative in "better" (empty "better" for the others). Avoid angles that repeat the recent content listed.',
   generate: 'Task: for the chosen angle write 5 to 8 hooks (each with its type and why it works), the text overlay for each photo in narrative order (one slide per mediaId given, roles: hook first, cta last, context, development and payoff between; concise text that fits on an image; never the same text twice), 3 captions (kinds short, story, community) that expand the story without repeating the hook, 3 to 5 calls to action that fit naturally, a few relevant keywords and at most 8 hashtags without stuffing.',

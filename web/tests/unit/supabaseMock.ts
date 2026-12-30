@@ -11,13 +11,19 @@ export function mockDb(results: Record<string, Result | Result[]>) {
     calls.push(call);
     const next = (): Result => { const q = queues[table] ?? []; return (q.length > 1 ? q.shift() : q[0]) ?? { data: null, error: null }; };
     const builder: Record<string, unknown> = {};
-    for (const op of ['select', 'insert', 'update', 'delete', 'eq', 'order', 'limit', 'single', 'maybeSingle']) {
+    for (const op of ['select', 'insert', 'update', 'delete', 'eq', 'not', 'order', 'limit', 'single', 'maybeSingle']) {
       builder[op] = (...args: unknown[]) => { call.ops.push([op, ...args]); return builder; };
     }
     builder.then = (resolve: (r: Result) => unknown, reject: (e: unknown) => unknown) => Promise.resolve(next()).then(resolve, reject);
     return builder;
   };
-  return { db: { from } as never, calls };
+  const rpc = (fn: string, args: unknown) => {
+    const call: Call = { table: `rpc:${fn}`, ops: [['rpc', args]] };
+    calls.push(call);
+    const q = queues[`rpc:${fn}`] ?? [];
+    return Promise.resolve((q.length > 1 ? q.shift() : q[0]) ?? { data: null, error: null });
+  };
+  return { db: { from, rpc } as never, calls };
 }
 
 export const opsOf = (c: Call | undefined, name: string) => (c?.ops ?? []).filter((o) => o[0] === name).map((o) => o.slice(1));

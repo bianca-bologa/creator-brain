@@ -1,14 +1,22 @@
 'use client';
-/* Loading / queued-while-offline / done / error states for one AI job. Labels come from the server (i18n). */
+/* Loading / queued-while-offline / done / error states for one AI job. Labels come from the caller (i18n).
+   onDone runs once when the job finishes, for example to re-render the page with the applied result. */
+import { useEffect, useRef } from 'react';
 import { jobPhase } from '@/lib/aiJobPolling';
 import { useAiJob } from './useAiJob';
 
 export type AiJobLabels = { queued: string; queuedOffline: string; running: string; done: string; error: string; mock: string; retry: string };
 
-export function AiJobStatus<R>({ jobId, labels, onRetry, children }: { jobId: string; labels: AiJobLabels; onRetry?: () => void; children?: (data: R) => React.ReactNode }) {
+export function AiJobStatus<R>({ jobId, labels, onRetry, onDone, errorText, children }: {
+  jobId: string; labels: AiJobLabels; onRetry?: () => void; onDone?: (data: R) => void; errorText?: string; children?: (data: R) => React.ReactNode;
+}) {
   const { job, workerOnline } = useAiJob<R>(jobId);
-  if (!job) return <div className="loading" role="status"><span className="spinner" aria-hidden="true" /><strong>{labels.queued}</strong></div>;
-  const phase = jobPhase(job, workerOnline);
+  const phase = job ? jobPhase(job, workerOnline) : null;
+  const fired = useRef<string | null>(null);
+  useEffect(() => {
+    if (phase === 'done' && job?.result && onDone && fired.current !== job.id) { fired.current = job.id; onDone(job.result.data); }
+  }, [phase, job, onDone]);
+  if (!job) return <div className="job" role="status"><span className="spinner" aria-hidden="true" /><span>{labels.queued}</span></div>;
   if (phase === 'done' && job.result) {
     return (
       <div>
@@ -20,7 +28,7 @@ export function AiJobStatus<R>({ jobId, labels, onRetry, children }: { jobId: st
   if (phase === 'error') {
     return (
       <div className="job error" role="alert">
-        <span>{labels.error.replace('{reason}', '')}</span>
+        <span>{errorText ?? labels.error}</span>
         {onRetry ? <button type="button" className="btn small" onClick={onRetry}>{labels.retry}</button> : null}
       </div>
     );

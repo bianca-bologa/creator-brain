@@ -35,6 +35,8 @@ export type ProjectRow = Owned & {
   onboarding_step: number;
   onboarded: boolean;
   default_look_id: string | null;
+  /** The followups job whose questions are in `followups` (applied once). */
+  followups_job_id: string | null;
 };
 
 export type StrategyRow = Owned & {
@@ -46,6 +48,8 @@ export type StrategyRow = Owned & {
   source: 'ai' | 'mock' | 'edited';
   model: string | null;
   approved_at: string | null;
+  /** The strategy job this version's text came from (applied once; unique). */
+  ai_job_id: string | null;
 };
 
 export type LookRow = Owned & {
