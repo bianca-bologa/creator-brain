@@ -18,6 +18,7 @@ import { editGenerated, loadGenerated, regenerate, runAngles, startGenerate } fr
 import { exportSources, loadEditor, recordExport } from '@/server/services/editor';
 import type { Database } from '@/types/db';
 import { createFakeSupabase, fakeToken } from '../../support/fakeSupabase';
+import { workerInputs } from '../../support/workerInput';
 
 const A = { id: '11111111-1111-4111-8111-111111111111', email: 'a@example.com' };
 const B = { id: '22222222-2222-4222-8222-222222222222', email: 'b@example.com' };
@@ -32,12 +33,18 @@ let ctxA: AuthedContext, ctxB: AuthedContext, worker: SupabaseClient;
 let projectId: string, contentId: string;
 const originals = new Map<string, Buffer>();
 
-async function workerCompletes(kind: string, data: (input: Record<string, unknown>) => Record<string, unknown>) {
+async function workerCompletes(kind: string, data: (input: Record<string, unknown>, files: { mediaId: string; path: string }[]) => Record<string, unknown>) {
   const { data: claimed, error } = await worker.rpc('claim_ai_job', { p_worker: 'test-mac', p_stale_after_seconds: 900 });
   if (error) throw new Error(error.message);
-  const job = (claimed as { id: string; kind: string; lang: string; input: Record<string, unknown> }[])[0]!;
+  const job = (claimed as (Parameters<ReturnType<typeof workerInputs>>[0] & { id: string; lang: string; input: unknown })[])[0]!;
   expect(job.kind).toBe(kind);
-  await worker.rpc('complete_ai_job', { p_id: job.id, p_worker: 'test-mac', p_result: { mode: 'mock', model: null, lang: job.lang, data: data(job.input) } });
+  expect(job.input).toEqual({}); // the app enqueues ids only; the worker reads the rest
+  const built = await workerInputs(url, SERVICE)(job);
+  const input = built.input as Record<string, unknown>;
+  const basis = kind === 'angles' ? { basis: { story: (input.story as { story: string }).story } } : {};
+  const done = await worker.rpc('complete_ai_job', { p_id: job.id, p_worker: 'test-mac', p_result: { mode: 'mock', model: null, lang: job.lang, data: data(input, built.files), ...basis } });
+  expect(done.data).toBe(true);
+  return job;
 }
 type Ref = { mediaId: string };
 const generated = (tag: string) => (input: Record<string, unknown>) => {

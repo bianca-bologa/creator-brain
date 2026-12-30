@@ -1,5 +1,6 @@
 /* Runs the real migrations on Postgres (PGlite) with a Supabase stand-in, then checks the access rules as the
    `anon`, `authenticated` and `service_role` roles. */
+import { randomUUID } from 'node:crypto';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applyMigrations, as, freshDb } from './harness';
@@ -32,6 +33,27 @@ describe('migrations', () => {
         where n.nspname = 'public' and c.relkind = 'r'`)).rows;
     expect(rows.length).toBeGreaterThanOrEqual(11);
     expect(rows.filter((r) => !r.relrowsecurity)).toEqual([]);
+  });
+});
+
+describe('security hardening migration on existing data', () => {
+  it('stops instead of keeping a stored path that does not fit', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { PGlite } = await import('@electric-sql/pglite');
+    const { migrationFiles } = await import('./harness');
+    const dir = join(__dirname, '..', '..', '..', 'supabase', 'migrations');
+    const files = migrationFiles();
+    const last = files.findIndex((f) => f.includes('security_hardening'));
+    const old = new PGlite();
+    await old.exec(readFileSync(join(__dirname, 'supabase-stub.sql'), 'utf8'));
+    for (const f of files.slice(0, last)) await old.exec(readFileSync(join(dir, f), 'utf8'));
+    await old.query(`insert into auth.users (id, email) values ($1, 'a@example.com')`, [A]);
+    const p = (await old.query<{ id: string }>(`insert into projects (user_id, name) values ($1, 'P') returning id`, [A])).rows[0]!.id;
+    const c = (await old.query<{ id: string }>(`insert into content_projects (user_id, project_id) values ($1, $2) returning id`, [A, p])).rows[0]!.id;
+    await old.query(`insert into media_assets (user_id, content_project_id, storage_path, mime_type, byte_size) values ($1, $2, $3, 'image/jpeg', 10)`, [A, c, `${A}/%2e%2e/${B}/p/c/m.jpg`]);
+    await expect(old.exec(readFileSync(join(dir, files[last]!), 'utf8'))).rejects.toThrow(/media_assets_path_shape/);
+    await old.close();
   });
 });
 
@@ -71,12 +93,47 @@ describe('owner scoping', () => {
   });
 
   it('pins media storage paths to the owner\'s folder', async () => {
+    const id = randomUUID();
     await expect(as(db, A, (q) => q.query(
-      `insert into media_assets (content_project_id, storage_path, mime_type, byte_size) values ($1, $2, 'image/jpeg', 10)`,
-      [contentA, `${B}/${projectA}/${contentA}/x.jpg`]))).rejects.toThrow(/media_assets_path_owner/);
+      `insert into media_assets (id, content_project_id, storage_path, mime_type, byte_size) values ($1, $2, $3, 'image/jpeg', 10)`,
+      [id, contentA, `${B}/${projectA}/${contentA}/${id}.jpg`]))).rejects.toThrow(/media_assets_path_owner/);
     await expect(as(db, A, (q) => q.query(
-      `insert into media_assets (content_project_id, storage_path, mime_type, byte_size) values ($1, $2, 'image/jpeg', 10)`,
-      [contentA, `${A}/${projectA}/${contentA}/x.jpg`]))).resolves.toBeTruthy();
+      `insert into media_assets (id, content_project_id, storage_path, mime_type, byte_size) values ($1, $2, $3, 'image/jpeg', 10)`,
+      [id, contentA, `${A}/${projectA}/${contentA}/${id}.jpg`]))).resolves.toBeTruthy();
+  });
+
+  it('accepts only the exact path the app builds: "<owner>/<project>/<post>/<id>.<ext>"', async () => {
+    const projectA2 = (await as(db, A, (q) => one<{ id: string }>(q, `insert into projects (name) values ('A2') returning id`))).id;
+    const insert = (id: string, path: string, preview: string | null = null, content = contentA) => as(db, A, (q) => q.query(
+      `insert into media_assets (id, content_project_id, storage_path, preview_path, mime_type, byte_size) values ($1, $2, $3, $4, 'image/jpeg', 10)`,
+      [id, content, path, preview]));
+    const id = randomUUID();
+    const dir = `${A}/${projectA}/${contentA}`;
+    const crafted = [
+      `${A}/%2e%2e/${B}/${projectA}/${contentA}/${id}.jpg`, // the encoded traversal from the review
+      `${A}/%2e%2e/${B}/p/c/m.jpg`, `${A}/../${B}/${projectA}/${contentA}/${id}.jpg`, `${A}/./${projectA}/${contentA}/${id}.jpg`,
+      `${dir}/${id}.jpg?x=1`, `${dir}/${id}.jpg#x`, `${dir}\\${id}.jpg`, `${dir}//${id}.jpg`, `${dir}/x/${id}.jpg`,
+      `${dir}/${randomUUID()}.jpg`, `${dir}/${id}.JPG`, `${dir}/${id}.svg`, `${dir}/${id}.preview.jpg`, `${dir}/${id}.jpg\n`,
+      `${A}/${projectA}/${randomUUID()}/${id}.jpg`, `${A}/not-a-uuid/${contentA}/${id}.jpg`, `${A}/${projectA.toUpperCase()}/${contentA}/${id}.jpg`,
+    ];
+    /* Refused by the CHECK, or earlier by the project trigger (BEFORE triggers run first) when the 2nd segment is off. */
+    const refused = /media_assets_path_shape|media_assets_path_owner|does not match the post's project/;
+    for (const path of crafted) await expect(insert(id, path), path).rejects.toThrow(refused);
+    /* The shape is right but the project is another one of the owner's: refused by the trigger. */
+    await expect(insert(id, `${A}/${projectA2}/${contentA}/${id}.jpg`)).rejects.toThrow(/does not match the post's project/);
+    /* Previews: the same folder and id, ".preview.jpg". */
+    for (const preview of [`${dir}/${id}.jpg`, `${dir}/${randomUUID()}.preview.jpg`, `${A}/%2e%2e/${B}/${projectA}/${contentA}/${id}.preview.jpg`, `${A}/${projectA2}/${contentA}/${id}.preview.jpg`]) {
+      await expect(insert(id, `${dir}/${id}.jpg`, preview), preview).rejects.toThrow(/media_assets_preview_shape|media_assets_preview_owner|does not match the post's project/);
+    }
+    await expect(insert(id, `${dir}/${id}.jpg`, `${dir}/${id}.preview.jpg`)).resolves.toBeTruthy();
+    /* A stored path cannot be rewritten into another folder afterwards, nor can the post move to another project. */
+    await expect(as(db, A, (q) => q.query(`update media_assets set storage_path = $2 where id = $1`, [id, `${A}/%2e%2e/${B}/${projectA}/${contentA}/${id}.jpg`]))).rejects.toThrow(refused);
+    await expect(as(db, A, (q) => q.query(`update media_assets set preview_path = $2 where id = $1`, [id, `${A}/${projectA2}/${contentA}/${id}.preview.jpg`]))).rejects.toThrow(/media_assets_preview_shape/);
+    await expect(as(db, A, (q) => q.query(`update content_projects set project_id = $2 where id = $1`, [contentA, projectA2]))).rejects.toThrow(/cannot move to another project/);
+    /* The worker's identity is held to the same rules. */
+    await expect(as(db, 'service', (q) => q.query(`update media_assets set storage_path = $2 where id = $1`, [id, `${A}/${projectA}/${contentA}/../${id}.jpg`]))).rejects.toThrow(/media_assets_path_shape/);
+    await as(db, A, (q) => q.query(`delete from media_assets where id = $1`, [id]));
+    await as(db, A, (q) => q.query(`delete from projects where id = $1`, [projectA2]));
   });
 
   it('keeps updated_at current through the trigger', async () => {
@@ -121,11 +178,14 @@ describe('storage bucket "media"', () => {
 describe('ai_jobs', () => {
   const enqueue = (uid: string, project: string) =>
     as(db, uid, (q) => one<{ id: string; status: string; user_id: string }>(q,
-      `insert into ai_jobs (project_id, kind, input, lang) values ($1, 'strategy', '{"a":1}', 'ro') returning id, status, user_id`, [project]));
+      `insert into ai_jobs (project_id, kind, lang) values ($1, 'strategy', 'ro') returning id, status, user_id`, [project]));
 
-  it('lets the owner enqueue and read, but not write status or results', async () => {
+  it('lets the owner enqueue and read, but not write input, status or results', async () => {
     const job = await enqueue(A, projectA);
     expect(job).toMatchObject({ status: 'queued', user_id: A });
+    /* The input is built by the worker from the owner's rows; a user cannot write it (it was how a crafted photo path got in). */
+    await expect(as(db, A, (q) => q.query(`insert into ai_jobs (project_id, kind, input) values ($1, 'strategy', '{"a":1}')`, [projectA]))).rejects.toThrow(/permission denied/);
+    expect(await as(db, A, (q) => one<{ input: unknown }>(q, `select input from ai_jobs where id = $1`, [job.id]))).toEqual({ input: {} });
     await expect(as(db, A, (q) => q.query(`insert into ai_jobs (project_id, kind, status) values ($1, 'strategy', 'done')`, [projectA]))).rejects.toThrow(/permission denied/);
     await expect(as(db, A, (q) => q.query(`insert into ai_jobs (project_id, kind, result) values ($1, 'strategy', '{}')`, [projectA]))).rejects.toThrow(/permission denied/);
     await expect(as(db, A, (q) => q.query(`update ai_jobs set status = 'done', result = '{}' where id = $1`, [job.id]))).rejects.toThrow(/permission denied/);
@@ -188,6 +248,30 @@ describe('ai_jobs', () => {
     await db.exec(`delete from ai_jobs`);
   });
 
+  it('caps jobs per user per 24 hours, finished ones included', async () => {
+    await db.exec(`delete from ai_jobs`);
+    await db.query(`insert into ai_jobs (user_id, project_id, kind, status, created_at) select $1, $2, 'strategy', 'done', now() - interval '1 hour' from generate_series(1, 199)`, [A, projectA]);
+    await db.query(`insert into ai_jobs (user_id, project_id, kind, status, created_at) select $1, $2, 'strategy', 'done', now() - interval '25 hours' from generate_series(1, 50)`, [A, projectA]);
+    await expect(enqueue(A, projectA)).resolves.toBeTruthy(); // the 200th today
+    await expect(enqueue(A, projectA)).rejects.toThrow(/too many AI jobs today/);
+    await db.exec(`delete from ai_jobs`);
+  });
+
+  it('a post job needs a post of the job\'s project; a project job takes none', async () => {
+    const projectA2 = (await as(db, A, (q) => one<{ id: string }>(q, `insert into projects (name) values ('A2') returning id`))).id;
+    const ins = (kind: string, project: string, content: string | null) => as(db, A, (q) => q.query(
+      `insert into ai_jobs (kind, project_id, content_project_id) values ($1, $2, $3)`, [kind, project, content]));
+    for (const kind of ['image_analysis', 'angles', 'generate']) {
+      await expect(ins(kind, projectA, null), kind).rejects.toThrow(/row-level security/);
+      await expect(ins(kind, projectA2, contentA), kind).rejects.toThrow(/row-level security/);
+      await expect(ins(kind, projectA, contentA), kind).resolves.toBeTruthy();
+    }
+    await expect(ins('strategy', projectA, contentA)).rejects.toThrow(/row-level security/);
+    await expect(ins('followups', projectA, null)).resolves.toBeTruthy();
+    await db.exec(`delete from ai_jobs`);
+    await as(db, A, (q) => q.query(`delete from projects where id = $1`, [projectA2]));
+  });
+
   it('exposes worker liveness read-only', async () => {
     await as(db, 'service', (q) => q.query(`select worker_heartbeat('mac', '0.1.0')`));
     const rows = (await as(db, A, (q) => q.query<{ id: string }>(`select id from ai_workers`))).rows;
@@ -198,11 +282,13 @@ describe('ai_jobs', () => {
 });
 
 describe('content studio (step 4 migration)', () => {
-  const media = (q: PGlite, content: string, n: number) =>
-    q.query(`insert into media_assets (content_project_id, storage_path, mime_type, byte_size, position) values ($1, $2, 'image/jpeg', 10, $3)`,
-      [content, `${A}/${projectA}/${content}/m${n}.jpg`, n]);
+  const media = (q: PGlite, content: string, n: number) => {
+    const id = randomUUID();
+    return q.query(`insert into media_assets (id, content_project_id, storage_path, mime_type, byte_size, position) values ($1, $2, $3, 'image/jpeg', 10, $4)`,
+      [id, content, `${A}/${projectA}/${content}/${id}.jpg`, n]);
+  };
   const doneJob = async (content: string, result: unknown) => {
-    const job = await as(db, A, (q) => one<{ id: string }>(q, `insert into ai_jobs (kind, project_id, content_project_id, input) values ('generate', $1, $2, '{}') returning id`, [projectA, content]));
+    const job = await as(db, A, (q) => one<{ id: string }>(q, `insert into ai_jobs (kind, project_id, content_project_id) values ('generate', $1, $2) returning id`, [projectA, content]));
     await as(db, 'service', (q) => q.query(`update ai_jobs set status = 'done', result = $2 where id = $1`, [job.id, JSON.stringify(result)]));
     return job.id;
   };
@@ -214,22 +300,25 @@ describe('content studio (step 4 migration)', () => {
   });
 
   it('pins preview paths to the owner\'s folder', async () => {
+    const id = randomUUID();
     await expect(as(db, A, (q) => q.query(
-      `insert into media_assets (content_project_id, storage_path, preview_path, mime_type, byte_size) values ($1, $2, $3, 'image/jpeg', 10)`,
-      [contentA, `${A}/${projectA}/${contentA}/p.jpg`, `${B}/${projectA}/${contentA}/p.preview.jpg`]))).rejects.toThrow(/media_assets_preview_owner/);
+      `insert into media_assets (id, content_project_id, storage_path, preview_path, mime_type, byte_size) values ($1, $2, $3, $4, 'image/jpeg', 10)`,
+      [id, contentA, `${A}/${projectA}/${contentA}/${id}.jpg`, `${B}/${projectA}/${contentA}/${id}.preview.jpg`]))).rejects.toThrow(/media_assets_preview_owner/);
   });
 
   it('a post can only point at its owner\'s jobs', async () => {
     const projectB = (await as(db, B, (q) => one<{ id: string }>(q, `insert into projects (name) values ('B') returning id`))).id;
-    const jobB = (await as(db, B, (q) => one<{ id: string }>(q, `insert into ai_jobs (kind, project_id, input) values ('angles', $1, '{}') returning id`, [projectB]))).id;
+    const contentB = (await as(db, B, (q) => one<{ id: string }>(q, `insert into content_projects (project_id) values ($1) returning id`, [projectB]))).id;
+    const jobB = (await as(db, B, (q) => one<{ id: string }>(q, `insert into ai_jobs (kind, project_id, content_project_id) values ('angles', $1, $2) returning id`, [projectB, contentB]))).id;
     await expect(as(db, A, (q) => q.query(`update content_projects set angles_job_id = $1 where id = $2`, [jobB, contentA]))).rejects.toThrow(/foreign key/);
     await as(db, B, (q) => q.query(`delete from projects where id = $1`, [projectB]));
   });
 
   it('apply_generate_job: owner only, idempotent, photos must belong to the post', async () => {
     const c = (await as(db, A, (q) => one<{ id: string }>(q, `insert into content_projects (project_id) values ($1) returning id`, [projectA]))).id;
-    const m = (await as(db, A, (q) => one<{ id: string }>(q, `insert into media_assets (content_project_id, storage_path, mime_type, byte_size) values ($1, $2, 'image/jpeg', 10) returning id`,
-      [c, `${A}/${projectA}/${c}/one.jpg`]))).id;
+    const mid = randomUUID();
+    const m = (await as(db, A, (q) => one<{ id: string }>(q, `insert into media_assets (id, content_project_id, storage_path, mime_type, byte_size) values ($1, $2, $3, 'image/jpeg', 10) returning id`,
+      [mid, c, `${A}/${projectA}/${c}/${mid}.jpg`]))).id;
     const data = (mediaId: string) => ({ mode: 'mock', model: null, lang: 'ro', data: {
       hooks: [{ text: 'Ora 6', type: 'story', why: '' }, { text: 'Alta', type: 'curiosity', why: '' }],
       slides: [{ mediaId, role: 'hook', heading: '*Ora* 6', body: '' }],

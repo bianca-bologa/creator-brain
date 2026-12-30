@@ -153,7 +153,7 @@ export type Database = {
       captions: Table<CaptionRow, 'content_project_id' | 'kind' | 'text'>;
       ctas: Table<CtaRow, 'content_project_id' | 'type' | 'text'>;
       /* Users may insert only these columns (column-level grant); status/result are written by the worker. */
-      ai_jobs: { Row: AiJobRow; Insert: Pick<AiJobRow, 'project_id' | 'kind'> & Partial<Pick<AiJobRow, 'content_project_id' | 'input' | 'lang'>>; Update: never; Relationships: [] };
+      ai_jobs: { Row: AiJobRow; Insert: Pick<AiJobRow, 'project_id' | 'kind'> & Partial<Pick<AiJobRow, 'content_project_id' | 'lang'>>; Update: never; Relationships: [] };
       ai_workers: { Row: AiWorkerRow; Insert: never; Update: never; Relationships: [] };
     };
     Views: { [_ in never]: never };

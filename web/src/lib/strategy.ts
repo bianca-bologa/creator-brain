@@ -65,17 +65,6 @@ export function changedSections(prev: StrategyDoc | null, next: StrategyDoc): Se
   return SECTION_KEYS.filter((k) => JSON.stringify(prev[k]) !== JSON.stringify(next[k]));
 }
 
-/** The approved strategy as the compact summary later content jobs receive (section id -> text). */
-export function strategySummary(doc: StrategyDoc): Partial<Record<SectionKey, string>> {
-  const out: Partial<Record<SectionKey, string>> = {};
-  for (const k of SECTION_KEYS) {
-    const s = doc[k];
-    const text = [s.said && `Said: ${s.said}`, s.body, s.hypothesis && `Hypothesis: ${s.hypothesis}`].filter(Boolean).join('\n');
-    if (text) out[k] = text.slice(0, 6000);
-  }
-  return out;
-}
-
 /** The first paragraph of the positioning section (dashboard). */
 export const positioningLine = (doc: StrategyDoc) => doc.positioning.body.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
 

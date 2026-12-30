@@ -57,11 +57,12 @@ export type ProjectContext = z.infer<typeof ProjectContext>;
 
 const StrategySummary = z.partialRecord(z.enum(STRATEGY_SECTIONS), text(6000)).describe('Approved strategy, section id to text');
 
+/** A photo the model sees, by media id. Storage paths are not part of any input: the worker reads them from the job
+    owner's media rows and checks them (worker/src/jobInput.ts), so a job can never name a file. */
 export const MediaRef = z.object({
   mediaId: z.uuid(),
-  storagePath: z.string().max(400),
   mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
-});
+}).strict();
 export type MediaRef = z.infer<typeof MediaRef>;
 
 const Story = z.object({
@@ -69,7 +70,8 @@ const Story = z.object({
   reaction: text(500).default(''), particular: text(2000).default(''), instructions: text(2000).default(''),
 });
 
-/* ---------- inputs ---------- */
+/* ---------- inputs ----------
+   The worker builds these from the job owner's rows (worker/src/jobInput.ts); the app only enqueues kind and ids. */
 
 export const FollowupsInput = z.object({ project: ProjectContext });
 export const StrategyInput = z.object({
@@ -226,6 +228,8 @@ export const ResultEnvelope = z.object({
   model: z.string().max(80).nullable(),
   lang: Lang,
   data: z.record(z.string(), z.unknown()),
+  /** What the worker read from the database for this job, where the app needs it (angles: the story they answer). */
+  basis: z.object({ story: z.string().max(6000) }).partial().optional(),
 });
 export type ResultEnvelope = z.infer<typeof ResultEnvelope>;
 

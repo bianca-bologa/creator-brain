@@ -18,6 +18,7 @@ import {
 import { editGenerated, loadAngles, loadGenerated, regenerate, runAngles, startGenerate } from '@/server/services/contentAi';
 import type { Database } from '@/types/db';
 import { createFakeSupabase, fakeToken } from '../../support/fakeSupabase';
+import { workerInputs } from '../../support/workerInput';
 
 const A = { id: '11111111-1111-4111-8111-111111111111', email: 'a@example.com' };
 const B = { id: '22222222-2222-4222-8222-222222222222', email: 'b@example.com' };
@@ -56,12 +57,16 @@ async function put(signed: string, bytes: Buffer, type: string) {
 }
 
 /** Plays the worker: claims the next job, checks its kind, completes it with data built from its input. */
-async function workerCompletes(kind: string, data: (input: Record<string, unknown>) => Record<string, unknown>) {
+async function workerCompletes(kind: string, data: (input: Record<string, unknown>, files: { mediaId: string; path: string }[]) => Record<string, unknown>) {
   const { data: claimed, error } = await worker.rpc('claim_ai_job', { p_worker: 'test-mac', p_stale_after_seconds: 900 });
   if (error) throw new Error(error.message);
-  const job = (claimed as { id: string; kind: string; lang: string; input: Record<string, unknown> }[])[0]!;
+  const job = (claimed as (Parameters<ReturnType<typeof workerInputs>>[0] & { id: string; lang: string; input: unknown })[])[0]!;
   expect(job.kind).toBe(kind);
-  const done = await worker.rpc('complete_ai_job', { p_id: job.id, p_worker: 'test-mac', p_result: { mode: 'mock', model: null, lang: job.lang, data: data(job.input) } });
+  expect(job.input).toEqual({}); // the app enqueues ids only; the worker reads the rest
+  const built = await workerInputs(url, SERVICE)(job);
+  const input = built.input as Record<string, unknown>;
+  const basis = kind === 'angles' ? { basis: { story: (input.story as { story: string }).story } } : {};
+  const done = await worker.rpc('complete_ai_job', { p_id: job.id, p_worker: 'test-mac', p_result: { mode: 'mock', model: null, lang: job.lang, data: data(input, built.files), ...basis } });
   expect(done.data).toBe(true);
   return job;
 }
@@ -71,7 +76,7 @@ async function workerFails(code: string) {
   await worker.rpc('fail_ai_job', { p_id: job.id, p_worker: 'test-mac', p_error: code, p_retry_after_seconds: null });
 }
 
-type Ref = { mediaId: string; storagePath: string; mimeType: string };
+type Ref = { mediaId: string; mimeType: string };
 const analysis = (input: Record<string, unknown>) => {
   const media = input.media as Ref[];
   return {
@@ -199,10 +204,11 @@ describe('content flow', () => {
     /* A double tap reuses the waiting job. */
     const s1b = await runAngles(ctxA, contentId, {}, 'ro');
     expect(s1b.stage === 'analysis' && s1b.job.id).toBe(s1.stage === 'analysis' && s1.job.id);
-    const job = await workerCompletes('image_analysis', (input) => {
+    const job = await workerCompletes('image_analysis', (input, files) => {
       const media = input.media as Ref[];
       expect(media.map((m) => m.mediaId)).toEqual(images);
-      expect(media.every((m) => m.mimeType === 'image/jpeg' && m.storagePath.endsWith('.preview.jpg') && m.storagePath.startsWith(`${A.id}/`))).toBe(true);
+      expect(media.every((m) => m.mimeType === 'image/jpeg')).toBe(true);
+      expect(files.map((f) => f.path)).toEqual(images.map((id) => `${A.id}/${projectId}/${contentId}/${id}.preview.jpg`));
       return analysis(input);
     });
     const s2 = await runAngles(ctxA, contentId, {}, 'ro');

@@ -8,7 +8,7 @@ import { INPUT_SCHEMAS, RESULT_SCHEMAS, hasRoDiacritics, resultJsonSchema, type 
 import { mockAngles, mockGenerate, mockImageAnalysis, readStory, slideRoles } from '../src/mockContent.ts';
 import { processJob, type ClaimedJob, type Deps } from '../src/process.ts';
 import { streamJsonLine, systemPrompt, userContent } from '../src/prompts.ts';
-import { JPEG, M1, M2, USER, anglesInput, fakeSpawn, generateInput, media, project } from './helpers.ts';
+import { CONTENT, JPEG, M1, M2, OTHER, PROJECT, USER, anglesInput, fakeSpawn, folder, generateInput, media, mediaRow, memoryRows, project } from './helpers.ts';
 
 const M3 = '66666666-6666-4666-8666-666666666666';
 /** Inputs as the worker sees them: parsed by the shared schema (defaults filled). */
@@ -185,7 +185,7 @@ describe('mock content (AI_MODE=mock)', () => {
 });
 
 describe('a generate job through the CLI path (spawn and download mocked)', () => {
-  const job = (over: Partial<ClaimedJob> = {}): ClaimedJob => ({ id: 'job-g', user_id: USER, kind: 'generate', lang: 'ro', input: generateInput([M1, M2]), attempts: 1, ...over });
+  const job = (over: Partial<ClaimedJob> = {}): ClaimedJob => ({ id: 'job-g', user_id: USER, project_id: PROJECT, content_project_id: CONTENT, kind: 'generate', lang: 'ro', attempts: 1, ...over });
   const run = (stdout: string, calls: ReturnType<typeof fakeSpawn>) => async (kind: 'generate', lang: 'ro', input: unknown, images: Parameters<typeof userContent>[3]) =>
     runClaude({ bin: 'claude', args: claudeArgs({ model: 'sonnet', schema: resultJsonSchema(kind), system: systemPrompt(kind, lang) }), stdin: streamJsonLine(userContent(kind, lang, input, images)), timeoutMs: 5000, env: { PATH: '/usr/bin', SUPABASE_SECRET_KEY: 'sb_secret_never' }, spawn: calls.spawn });
 
@@ -195,9 +195,9 @@ describe('a generate job through the CLI path (spawn and download mocked)', () =
     const fs = fakeSpawn(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }) + '\n');
     const download = vi.fn(async (_path: string) => JPEG);
     const complete = vi.fn().mockResolvedValue(true);
-    const d: Deps = { queue: { complete, fail: vi.fn() }, download, run: run('', fs) as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog };
+    const d: Deps = { queue: { complete, fail: vi.fn() }, rows: memoryRows(), download, run: run('', fs) as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog };
     expect(await processJob(job(), d)).toBe('done');
-    expect(download.mock.calls.map((c) => c[0])).toEqual([`${USER}/p/c/0.jpg`, `${USER}/p/c/1.jpg`]);
+    expect(download.mock.calls.map((c) => c[0])).toEqual([`${folder}/${M1}.jpg`, `${folder}/${M2}.jpg`]);
     const stdin = fs.calls[0]!.stdin;
     expect(stdin).not.toContain('storagePath');
     expect(stdin).toContain(`Photo 1 of 2, mediaId=${M1}`);
@@ -208,13 +208,13 @@ describe('a generate job through the CLI path (spawn and download mocked)', () =
     expect(data.hashtags).toEqual(['#inotdimineata', '#inot']);
   });
 
-  it('a photo path outside the owner\'s folder fails the job before any download or model call', async () => {
+  it('a stored photo path outside the post\'s folder fails the job before any download or model call', async () => {
     const fs = fakeSpawn('');
     const download = vi.fn();
     const fail = vi.fn().mockResolvedValue('error');
-    const input = { ...generateInput([M1]), media: [{ mediaId: M1, storagePath: '22222222-2222-4222-8222-222222222222/p/c/0.jpg', mimeType: 'image/jpeg' }] };
-    const d: Deps = { queue: { complete: vi.fn(), fail }, download, run: run('', fs) as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog };
-    expect(await processJob(job({ input }), d)).toBe('failed');
+    const rows = memoryRows({ media: [mediaRow(M1, 0), mediaRow(M2, 1, { preview_path: `${USER}/%2e%2e/${OTHER}/${PROJECT}/${CONTENT}/${M2}.preview.jpg` })] });
+    const d: Deps = { queue: { complete: vi.fn(), fail }, rows, download, run: run('', fs) as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog };
+    expect(await processJob(job(), d)).toBe('failed');
     expect(fail).toHaveBeenCalledWith('job-g', 'media_not_owned', null);
     expect(download).not.toHaveBeenCalled();
     expect(fs.calls).toHaveLength(0);
@@ -224,7 +224,7 @@ describe('a generate job through the CLI path (spawn and download mocked)', () =
     const fs = fakeSpawn(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: generateResult([M2, M1]) }) + '\n');
     const complete = vi.fn();
     const fail = vi.fn().mockResolvedValue('queued');
-    const d: Deps = { queue: { complete, fail }, download: vi.fn(async () => JPEG), run: run('', fs) as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog };
+    const d: Deps = { queue: { complete, fail }, rows: memoryRows(), download: vi.fn(async () => JPEG), run: run('', fs) as never, mode: 'claude', model: 'sonnet', maxImageBytes: 1000, log: silentLog };
     expect(await processJob(job(), d)).toBe('retry');
     expect(fail).toHaveBeenCalledWith('job-g', 'invalid_output', expect.any(Number));
     expect(complete).not.toHaveBeenCalled();
@@ -234,8 +234,8 @@ describe('a generate job through the CLI path (spawn and download mocked)', () =
     const download = vi.fn();
     const complete = vi.fn().mockResolvedValue(true);
     const { mockResult } = await import('../src/mock.ts');
-    const d: Deps = { queue: { complete, fail: vi.fn() }, download, run: async (k, l, i) => mockResult(k, i, l), mode: 'mock', model: null, maxImageBytes: 1000, log: silentLog };
-    expect(await processJob(job({ kind: 'image_analysis', input: { media: media([M1, M2]) } }), d)).toBe('done');
+    const d: Deps = { queue: { complete, fail: vi.fn() }, rows: memoryRows(), download, run: async (k, l, i) => mockResult(k, i, l), mode: 'mock', model: null, maxImageBytes: 1000, log: silentLog };
+    expect(await processJob(job({ kind: 'image_analysis' }), d)).toBe('done');
     expect(download).not.toHaveBeenCalled();
     expect(complete.mock.calls[0]![1].mode).toBe('mock');
   });

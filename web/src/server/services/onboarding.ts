@@ -10,7 +10,6 @@ import { latestAiJob, type AiJobView } from '../repositories/aiJobs';
 import { RepoError } from '../repositories/errors';
 import { applyFollowupQuestions, createProject, getProject, updateProject } from '../repositories/projects';
 import { listStrategies } from '../repositories/strategies';
-import { projectContext } from './projectContext';
 
 const asStep = (n: number): FormStep => { if (!isFormStep(n)) throw new RepoError('not_found'); return n; };
 const strings = (v: unknown): Record<string, string> => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string')) : {});
@@ -96,5 +95,5 @@ export async function requestFollowups(ctx: AuthedContext, projectId: string, la
   const project = await getProject(ctx.db, ctx.user.id, projectId);
   const last = await latestAiJob(ctx.db, ctx.user.id, project.id, 'followups');
   if (last && (last.status === 'queued' || last.status === 'running')) return last;
-  return AI.followups(ctx, { projectId: project.id, lang }, { project: projectContext(project) });
+  return AI.followups(ctx, { projectId: project.id, lang });
 }

@@ -2,17 +2,22 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { vi } from 'vitest';
 import type { SpawnFn } from '../src/claude.ts';
+import type { ContentRow, MediaRow, ProjectRow, Rows } from '../src/jobInput.ts';
 
 export const USER = '11111111-1111-4111-8111-111111111111';
 export const M1 = '44444444-4444-4444-8444-444444444444';
 export const M2 = '55555555-5555-4555-8555-555555555555';
+export const PROJECT = '77777777-7777-4777-8777-777777777777';
+export const CONTENT = '88888888-8888-4888-8888-888888888888';
+/** Another user. */
+export const OTHER = '22222222-2222-4222-8222-222222222222';
 
 export const project = {
   info: { name: 'IG', creatorName: 'Ilinca Pavel', platform: 'instagram', followers: 690, country: 'RO', primaryLanguage: 'ro', accountStatus: 'growing' },
   profile: { enjoy: 'alerg si inot' }, audience: { ideal: 'mame tinere' }, objectives: {}, extra: '',
 };
 export const story = { story: 'Azi la 6 am fost la bazin desi n-aveam chef.' };
-export const media = (ids = [M1, M2]) => ids.map((mediaId, i) => ({ mediaId, storagePath: `${USER}/p/c/${i}.jpg`, mimeType: 'image/jpeg' as const }));
+export const media = (ids = [M1, M2]) => ids.map((mediaId) => ({ mediaId, mimeType: 'image/jpeg' as const }));
 export const anglesInput = (over: Record<string, unknown> = {}) => ({
   project, strategy: null, format: 'ig-carousel', story, imageSummaries: [], recent: [], ...over,
 });
@@ -44,3 +49,41 @@ export function fakeSpawn(stdout: string | null, opts: { error?: string } = {}) 
   return { spawn, calls };
 }
 
+
+/* ---------- database rows (what the worker builds a job's input from) ---------- */
+
+type Ctx = { info: { name: string; creatorName: string; platform: string; followers: number | null; country: string; primaryLanguage: string; accountStatus: string }; profile: object; audience: object; objectives: object; extra: string };
+export const projectRow = (p: Ctx = project, over: Partial<ProjectRow> = {}): ProjectRow => ({
+  id: PROJECT, user_id: USER, name: p.info.name, creator_name: p.info.creatorName, platform: p.info.platform, followers: p.info.followers,
+  country: p.info.country, primary_language: p.info.primaryLanguage, account_status: p.info.accountStatus,
+  profile: p.profile, audience: p.audience, objectives: p.objectives, extra: p.extra, followups: [], default_look_id: null, ...over,
+});
+export const angle = { id: 'story', name: 'Povestea', approach: 'storytelling', objective: 'trust', line: 'Ora 6.', why: '', weak: false, better: '', betterId: '', repeat: '' };
+export const contentRow = (over: Partial<ContentRow> = {}): ContentRow => ({
+  id: CONTENT, user_id: USER, project_id: PROJECT, title: 'Bazin', format: 'ig-carousel', story, chosen_angle: angle, look_id: null, ...over,
+});
+export const folder = `${USER}/${PROJECT}/${CONTENT}`;
+export const mediaRow = (id: string, position: number, over: Partial<MediaRow> = {}): MediaRow => ({
+  id, user_id: USER, content_project_id: CONTENT, kind: 'image', mime_type: 'image/jpeg', storage_path: `${folder}/${id}.jpg`,
+  preview_path: null, position, analysis: null, ...over,
+});
+
+type Tables = {
+  projects?: ProjectRow[]; content?: ContentRow[]; media?: MediaRow[];
+  strategies?: { user_id: string; project_id: string; status: string; sections: unknown }[];
+  looks?: { id: string; user_id: string; project_id: string; name: string }[];
+};
+/** An in-memory database that filters on user_id like the real queries do. Defaults: one project, post and two photos. */
+export function memoryRows(t: Tables = {}): Rows {
+  const projects = t.projects ?? [projectRow()];
+  const content = t.content ?? [contentRow()];
+  const mediaRows = t.media ?? [mediaRow(M1, 0), mediaRow(M2, 1)];
+  return {
+    project: async (u, id) => projects.find((p) => p.user_id === u && p.id === id) ?? null,
+    approvedStrategy: async (u, pid) => (t.strategies ?? []).find((s) => s.user_id === u && s.project_id === pid && s.status === 'approved') ?? null,
+    content: async (u, id) => content.find((c) => c.user_id === u && c.id === id) ?? null,
+    media: async (u, cid) => mediaRows.filter((m) => m.user_id === u && m.content_project_id === cid),
+    recentContent: async (u, pid, limit) => content.filter((c) => c.user_id === u && c.project_id === pid).slice(0, limit),
+    looks: async (u, pid, ids) => (t.looks ?? []).filter((l) => l.user_id === u && l.project_id === pid && ids.includes(l.id)),
+  };
+}

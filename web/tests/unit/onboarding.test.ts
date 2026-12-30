@@ -4,7 +4,7 @@ import { ZodError } from 'zod';
 import {
   draftValues, foldFollowups, mergeFollowups, normaliseUrl, parseFollowups, patchFromValues, resumeStep, validateStep, valuesFromProject, type ProjectFields,
 } from '@/lib/onboarding';
-import { changedSections, docFromResult, normaliseShares, parseDoc, positioningLine, strategySummary } from '@/lib/strategy';
+import { changedSections, docFromResult, normaliseShares, parseDoc, positioningLine } from '@/lib/strategy';
 import { STRATEGY_SECTIONS } from '@/shared/ai/schemas';
 import { FollowupAnswers, ProjectUpdate } from '@/server/validation/project';
 import { SectionEdit, StrategyDocInput } from '@/server/validation/strategy';
@@ -122,11 +122,6 @@ describe('strategy document', () => {
     expect(changedSections(null, a)).toBe('first');
     expect(changedSections(a, b)).toEqual(['tone']);
     expect(changedSections(a, a)).toEqual([]);
-  });
-  it('summarises facts and hypotheses for later jobs', () => {
-    const doc = parseDoc({ audience: { body: 'b', said: 'mame', hypothesis: 'h' } });
-    expect(strategySummary(doc).audience).toBe('Said: mame\nb\nHypothesis: h');
-    expect(strategySummary(doc).uvp).toBeUndefined();
   });
   it('validates a section edit', () => {
     expect(SectionEdit.parse({ section: 'tone', body: ' x ' })).toEqual({ section: 'tone', body: 'x' });
