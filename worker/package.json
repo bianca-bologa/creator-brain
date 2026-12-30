@@ -1,0 +1,25 @@
+{
+  "name": "creator-brain-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs Creator Brain AI jobs on this always-on Mac with the Claude CLI (subscription). Outbound connections only.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "once": "node src/main.ts --once",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
