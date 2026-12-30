@@ -2,6 +2,7 @@
    strategy (positioning line and pillars with their shares) and looks. With no project yet: the first-project start. */
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { LookStrip } from '@/components/looks/LookStrip';
 import { Md } from '@/components/Md';
 import { Meter } from '@/components/Meter';
 import { translator } from '@/i18n';
@@ -11,7 +12,9 @@ import { requireUser } from '@/server/auth/session';
 import { getLocale } from '@/server/preferences';
 import { projectProgress } from '@/server/repositories/projects';
 import { getActiveProject } from '@/server/services/activeProject';
+import { loadLooks } from '@/server/services/looks';
 import { approvedStrategy } from '@/server/services/strategy';
+import { toLookData } from './looks/lookData';
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await getLocale())('dash.title') };
@@ -34,12 +37,12 @@ export default async function Home() {
       </div>
     );
   }
-  const [{ approved, hasDraft }, progress] = await Promise.all([approvedStrategy(ctx, project.id), projectProgress(ctx.db, ctx.user.id, project.id)]);
+  const [{ approved, hasDraft }, progress, looks] = await Promise.all([approvedStrategy(ctx, project.id), projectProgress(ctx.db, ctx.user.id, project.id), loadLooks(ctx, project.id)]);
   const onb = `/onboarding/${project.id}`;
   const steps: [string, boolean, string][] = [
     [L('dash.step.profile'), project.onboarded, project.onboarded ? `${onb}/2` : onb],
     [L(approved || !project.onboarded ? 'dash.step.strategy' : 'dash.step.strategyReview'), !!approved, project.onboarded ? `${onb}/6` : onb],
-    [L('dash.step.look'), progress.looks > 0, '/looks'],
+    [L('dash.step.look'), progress.looks > 0, '/looks/starters'],
     [L('dash.step.content'), progress.generated > 0, '/create'],
   ];
   const done = steps.filter((s) => s[1]).length;
@@ -107,8 +110,12 @@ export default async function Home() {
       </div>
       <section className="card" aria-labelledby="dsH">
         <div className="row between"><h2 id="dsH" className="h3">{L('look.plural')}</h2><Link href="/looks" className="small">{L('dash.manage')}</Link></div>
-        <p className="muted">{L('dash.noLook')}</p>
-        <Link className="btn small" href="/looks">{L('dash.createLook')}</Link>
+        {looks.looks.length ? <LookStrip locale={locale} looks={looks.looks.slice(0, 12).map(toLookData)} defaultLookId={looks.defaultLookId} /> : (
+          <>
+            <p className="muted">{L('dash.noLook')}</p>
+            <Link className="btn small" href="/looks">{L('dash.createLook')}</Link>
+          </>
+        )}
       </section>
     </div>
   );

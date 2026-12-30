@@ -2,7 +2,15 @@
 
 The real app (PRD Phase 1), mobile-web first: Next.js 16 (App Router, React Server Components), strict TypeScript, Supabase (Postgres, Auth, Storage) in the EU (Frankfurt), hosted on Vercel. AI runs in `../worker/` on the always-on Mac through the Claude subscription: the app only queues AI jobs. The design comes from `../prototype/`, which stays the design sandbox.
 
-**Step 2 of 6 (this step):** project onboarding and the AI creator strategy, end to end.
+**Step 3 of 6 (this step):** Looks, the saved design systems (prd.md section 4).
+
+- `/looks`: your looks as cards with live previews, the default badge, duplicate, make default, delete (with a confirmation); starter looks with a preview dialog; "Build a new look". `/looks/starters` lists all 14.
+- `/looks/[id]`: the Look builder with tabs for fonts, colours, text style, layout and details; live preview (pinned under the top bar on phones); shuffle with locks; sample photos; combinations to try; colours from the photo; a contrast reading; save with a stale-write check.
+- One canvas renderer in `src/lib/render` (photo untouched, then text layers; legibility fade; fonts loaded with `document.fonts.load` incl. latin-ext before drawing). The editor and export reuse it in step 5.
+- Fonts: only fonts that draw ă â î ș ț. Fraunces, Inter and Plus Jakarta Sans are self-hosted (`public/fonts`, OFL); Apple device fonts are offered when the device has them and they pass the Romanian-letter check.
+- The dashboard checklist ("First look saved") and Looks card are real; the strategy-approved callout links to the starter looks.
+
+**Step 2:** project onboarding and the AI creator strategy, end to end.
 
 - Onboarding steps 1-5 as real forms (`/onboarding/<id>/<step>`): autosave, validation (name and creator required, follower target above the current count, dates in the future), sticky Back / Save and exit / Continue bar on phones, resume at the last step; "New project" resumes an unfinished one.
 - Step 5 asks the AI computer for follow-up questions (a `followups` job); answer or skip each one.
@@ -19,7 +27,7 @@ The real app (PRD Phase 1), mobile-web first: Next.js 16 (App Router, React Serv
 - The AI job queue.
 - The `/api/v1` API for a future native app.
 
-Studio, Create and Looks are placeholders for now.
+Studio and Create are placeholders for now.
 
 ## Run locally
 
@@ -67,6 +75,7 @@ Pick one of these:
   3. `20261230120200_storage.sql`
   4. `20261230120300_ai_jobs.sql`
   5. `20261231090000_onboarding_strategy.sql`
+  6. `20261231120000_looks.sql`
 - **Supabase CLI.** From `web/`, run `npx supabase login`, then `npx supabase link --project-ref <ref>` (it asks for the database password), then `npx supabase db push`.
 
 Then check the result:

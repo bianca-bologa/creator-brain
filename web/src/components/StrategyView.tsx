@@ -28,6 +28,8 @@ export type StrategyViewProps = {
   job: { id: string; status: 'queued' | 'running' | 'done' | 'error' } | null;
   justApproved: boolean;
   savedProfile: boolean;
+  /** The project has at least one saved look (the approved callout then opens the looks instead). */
+  hasLooks: boolean;
 };
 
 const secTitle = (L: Translator, k: SectionKey) => L(`strategy.sec.${k}` as MessageKey);
@@ -135,7 +137,7 @@ export function StrategyView(p: StrategyViewProps) {
       </header>
       {p.justApproved && !p.draft ? (
         <div className="callout ok" role="status"><strong>{L('strategy.approvedTitle')}</strong> {L('strategy.approvedText')}
-          <div className="row gap mt"><Link className="btn primary small" href="/looks">{L('strategy.firstLook')}</Link><Link className="btn ghost small" href="/">{L('strategy.toDashboard')}</Link></div>
+          <div className="row gap mt">{p.hasLooks ? <Link className="btn primary small" href="/looks">{L('strategy.toLooks')}</Link> : <Link className="btn primary small" href="/looks/starters">{L('strategy.firstLook')}</Link>}<Link className="btn ghost small" href="/">{L('strategy.toDashboard')}</Link></div>
         </div>
       ) : null}
       {p.savedProfile ? <div className="callout" role="status">{L('ob.savedToast')}</div> : null}

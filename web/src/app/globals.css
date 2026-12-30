@@ -1,11 +1,18 @@
 /* Ported from prototype/styles.css, the validated design: tokens, shell, phone layout (below 900 px), touch targets.
    Keep the two in step when the design changes. */
-/* Inter and Fraunces: SIL Open Font License 1.1 (public/fonts/OFL-*.txt). latin-ext carries ă ș ț for text users type. */
+/* Inter, Fraunces, Plus Jakarta Sans: SIL Open Font License 1.1 (public/fonts/OFL-*.txt). Every face has a latin and a
+   latin-ext file: latin-ext carries ă Ă, ș Ș, ț Ț for text users type (â and î are in latin). The post renderer
+   (src/lib/render) loads both subsets with document.fonts.load before drawing. */
 @font-face { font-family: "Inter"; src: url("/fonts/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Inter"; src: url("/fonts/inter-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter-italic-latin.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter-italic-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "Fraunces"; src: url("/fonts/fraunces-latin.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD; }
 @font-face { font-family: "Fraunces"; src: url("/fonts/fraunces-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "Fraunces"; src: url("/fonts/fraunces-italic-latin.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD; }
+@font-face { font-family: "Fraunces"; src: url("/fonts/fraunces-italic-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/plus-jakarta-sans-latin-ext.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
 
 :root {
   --bg: #f7f5f2; --panel: #ffffff; --panel-2: #f1eee9; --ink: #1d1b19; --ink-2: #5d5853; --line: #e6e1da;
@@ -174,6 +181,98 @@ output { font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 4
 .project.current { border-color: var(--accent); }
 .project.new { display: grid; place-items: center; text-decoration: none; color: var(--ink-2); border-style: dashed; min-height: 160px; font-weight: 600; box-shadow: none; }
 .plus { font-size: 28px; display: block; text-align: center; }
+
+/* Looks (prototype styles.css: Brand, Look builder) */
+.ds-strip { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; }
+.ds-mini { text-decoration: none; color: var(--ink); font-size: 13px; display: grid; gap: 6px; width: 120px; flex: none; }
+
+/* Brand */
+.ds-previews { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.swatches { display: flex; gap: 6px; margin-bottom: 12px; }
+.sw { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
+.tpl-btn { all: unset; cursor: pointer; display: grid; gap: 4px; width: 100%; }
+.tpl-btn canvas { width: 100%; transition: transform .15s; box-shadow: var(--shadow); }
+.tpl-btn:hover canvas { transform: translateY(-2px); }
+.tpl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+.tpl-name { font-weight: 600; margin-top: 6px; }
+@media (max-width: 600px) { .tpl-grid { grid-template-columns: 1fr 1fr; gap: 12px; } .tpl-btn .muted { font-size: 12px; } } /* two starters per row on phones, not one huge one */
+dialog.modal { border: 0; border-radius: 16px; padding: 0; background: var(--panel); color: var(--ink); max-width: min(980px, 94vw); width: 100%; box-shadow: 0 30px 80px rgba(0,0,0,.35); }
+dialog.modal::backdrop { background: rgba(20,18,16,.55); }
+.dlg { padding: 24px; }
+.dlg-body { display: grid; grid-template-columns: 1.4fr 1fr; gap: 22px; margin: 12px 0 18px; }
+.dlg-previews { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.spec { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 14px; margin: 0; align-content: start; }
+.spec dt { font-weight: 600; color: var(--ink-2); } .spec dd { margin: 0; }
+.ds-editor { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; grid-template-rows: auto auto 1fr; grid-template-areas: "form head" "form stage" "form rest"; gap: 0 28px; align-items: start; }
+.ds-form { grid-area: form; } .ds-pv-head { grid-area: head; } .ds-stage { grid-area: stage; } .ds-preview { grid-area: rest; }
+.ds-form { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; }
+.ds-form fieldset { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.ds-form fieldset:last-child { border: 0; }
+.ds-preview { position: sticky; top: 20px; }
+
+/* Look builder */
+.builder-tabs { position: sticky; top: 0; background: var(--panel); padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--line); z-index: 1; }
+.pair-grid, .pal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair, .pal, .tr, .combo { all: unset; box-sizing: border-box; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; background: var(--panel); }
+.pair:hover, .pal:hover, .tr:hover { border-color: var(--ink-2); }
+.pair.on, .pal.on, .tr.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.pair:focus-visible, .pal:focus-visible, .tr:focus-visible, .combo:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pair-head { font-size: 19px; line-height: 1.15; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pair-body { font-size: 12.5px; color: var(--ink-2); }
+.pal-sw { display: flex; }
+.pal-sw i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--panel); margin-right: -6px; }
+.tr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tr { padding: 6px; }
+.tr canvas { width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); border-radius: 999px; padding: 4px 10px; font: 500 12.5px var(--font); cursor: pointer; display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+.chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip input { position: absolute; opacity: 0; }
+.chip:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.font-list { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.font-opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: pointer; margin: 0; font-weight: 400; }
+.font-opt:last-child { border-bottom: 0; }
+.font-opt input { position: absolute; opacity: 0; }
+.font-opt.on { background: var(--accent-soft); }
+.font-opt:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.font-sample { font-size: 20px; line-height: 1.2; }
+.locks label { display: inline-flex; gap: 4px; align-items: center; margin: 0 0 0 8px; font-weight: 500; font-size: 12.5px; }
+.three-previews { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin: 8px 0 12px; }
+.three-previews canvas { width: 100%; }
+.pv-side { display: grid; gap: 12px; align-content: start; }
+.photo-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.combos { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.combo-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.combo { padding: 4px; border-radius: 8px; text-align: center; }
+.combo:hover { border-color: var(--ink-2); }
+.combo canvas { width: 100%; }
+.combo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ds-form { max-height: calc(100vh - 140px); overflow: auto; position: sticky; top: 20px; padding-top: 0; }
+.ds-form .builder-tabs { padding-top: 16px; }
+.ds-preview { position: static; }
+@media (max-width: 900px) { .combo-row { grid-template-columns: repeat(3, 1fr); } .ds-form { max-height: none; position: static; } }
+
+/* Looks (web): canvases show a soft placeholder until the renderer has drawn them; swatches are SVG (no inline styles). */
+canvas.look-canvas { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--panel-2); }
+canvas.look-canvas:not([data-ready]) { background: linear-gradient(90deg, var(--panel-2), var(--panel), var(--panel-2)); background-size: 200% 100%; animation: sh 1.4s infinite; }
+@media (prefers-reduced-motion: reduce) { canvas.look-canvas:not([data-ready]) { animation: none; } }
+.swatches svg { display: block; }
+.swatches circle { stroke: var(--line); stroke-width: 1; }
+.pal-sw svg { display: block; } .pal-sw circle { stroke: var(--panel); stroke-width: 2; }
+.tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
+.tab { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: 500 13px var(--font); cursor: pointer; }
+.tab.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 900px) { .ds-card .row.gap .btn, .field.color input[type=color] { min-height: 44px; } .field.color input[type=color] { width: 52px; } }
+.ds-card h3 { overflow-wrap: anywhere; }
+.look-head-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.field.color input[type=color] { width: 48px; height: 36px; padding: 2px; border-radius: 8px; cursor: pointer; }
+.ds-stage .pv-notes { margin: 6px 0 0; }
+.tpl-btn .muted { font-weight: 400; }
+ul.ds-grid, ul.ds-strip { list-style: none; padding: 0; margin: 0; }
+ul.ds-strip { padding-bottom: 4px; }
+.ds-mini canvas { width: 120px; }
 
 
 /* Onboarding, strategy document and dashboard: ported from prototype/styles.css (step 2). */
