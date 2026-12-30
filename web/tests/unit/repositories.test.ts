@@ -94,3 +94,58 @@ describe('ai jobs repository', () => {
     expect(await getWorkerStatus(mockDb({ ai_workers: ok([]) }).db, now)).toEqual({ online: false, lastSeenAt: null });
   });
 });
+
+describe('strategies repository (step 2)', () => {
+  const S = '44444444-4444-4444-8444-444444444444';
+  const row = { id: S, version: 1, status: 'draft', sections: { tone: { body: 't' } }, lang: 'ro', source: 'mock', model: null, ai_job_id: null, approved_at: null, updated_at: 'u' };
+  it('lists a project\'s versions for the caller only, newest first', async () => {
+    const { listStrategies } = await import('@/server/repositories/strategies');
+    const { db, calls } = mockDb({ strategies: ok([row]) });
+    const [v] = await listStrategies(db, U, P);
+    expect(v?.doc.tone.body).toBe('t');
+    expect(opsOf(calls[0], 'eq')).toEqual([['user_id', U], ['project_id', P]]);
+    expect(opsOf(calls[0], 'order')).toEqual([['version', { ascending: false }]]);
+  });
+  it('only ever rewrites drafts, and validates the document first', async () => {
+    const { updateDraft } = await import('@/server/repositories/strategies');
+    const { parseDoc } = await import('@/lib/strategy');
+    const { db, calls } = mockDb({ strategies: ok(null) });
+    await expect(updateDraft(db, U, S, { doc: parseDoc({}), lang: 'ro', source: 'edited' })).rejects.toMatchObject({ code: 'not_found' });
+    expect(opsOf(calls[0], 'eq')).toEqual([['user_id', U], ['id', S], ['status', 'draft']]);
+    const bad = { ...parseDoc({}), tone: { body: 'x'.repeat(5000), said: '', hypothesis: '' } };
+    await expect(updateDraft(db, U, S, { doc: bad, lang: 'ro', source: 'edited' })).rejects.toBeInstanceOf(ZodError);
+    expect(calls).toHaveLength(1);
+  });
+  it('approves through the approve_strategy function and maps "not found"', async () => {
+    const { approveStrategyVersion } = await import('@/server/repositories/strategies');
+    const { db, calls } = mockDb({ 'rpc:approve_strategy': [{ data: { ...row, status: 'approved' }, error: null }, { data: null, error: { code: 'P0002' } }] });
+    expect((await approveStrategyVersion(db, U, S)).status).toBe('approved');
+    expect(calls[0]?.ops[0]).toEqual(['rpc', { p_strategy_id: S }]);
+    await expect(approveStrategyVersion(db, U, S)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(approveStrategyVersion(db, U, 'nope')).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('step 2 project and job queries', () => {
+  it('finds the latest job of a kind for the caller\'s project', async () => {
+    const { latestAiJob } = await import('@/server/repositories/aiJobs');
+    const { db, calls } = mockDb({ ai_jobs: ok([]) });
+    expect(await latestAiJob(db, U, P, 'strategy')).toBeNull();
+    expect(opsOf(calls[0], 'eq')).toEqual([['user_id', U], ['project_id', P], ['kind', 'strategy']]);
+    await expect(latestAiJob(db, U, P, 'evil' as never)).rejects.toBeInstanceOf(ZodError);
+  });
+  it('finds an unfinished project to resume', async () => {
+    const { findUnfinishedProject } = await import('@/server/repositories/projects');
+    const { db, calls } = mockDb({ projects: ok([{ id: P, onboarding_step: 3, onboarded: false }]) });
+    expect(await findUnfinishedProject(db, U)).toEqual({ id: P, onboarding_step: 3, onboarded: false });
+    expect(opsOf(calls[0], 'eq')).toEqual([['user_id', U], ['onboarded', false]]);
+  });
+  it('saves follow-up answers only for stored questions', async () => {
+    const { saveFollowupAnswers } = await import('@/server/repositories/projects');
+    const stored = { id: P, followups: [{ id: 'refuse', question: 'Q', answer: '', skipped: false }] };
+    const { db, calls } = mockDb({ projects: [ok(stored), ok({ ...stored, followups: [{ id: 'refuse', question: 'Q', answer: 'A', skipped: false }] })] });
+    await saveFollowupAnswers(db, U, P, { answers: { refuse: 'A', injected: 'x' } });
+    expect(opsOf(calls[1], 'update')[0]?.[0]).toEqual({ followups: [{ id: 'refuse', question: 'Q', answer: 'A', skipped: false }] });
+    expect(opsOf(calls[1], 'eq')).toEqual([['user_id', U], ['id', P]]);
+  });
+});

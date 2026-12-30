@@ -1,35 +1,12 @@
-import { EventEmitter } from 'node:events';
-import { PassThrough } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
-import { childEnv, claudeArgs, parseStreamOutput, runClaude, type SpawnFn } from '../src/claude.ts';
+import { describe, expect, it } from 'vitest';
+import { childEnv, claudeArgs, parseStreamOutput, runClaude } from '../src/claude.ts';
+import { fakeSpawn } from './helpers.ts';
 
 const ok = (out: unknown) => [
   JSON.stringify({ type: 'system', subtype: 'init', tools: ['StructuredOutput'] }),
   'not json',
   JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: out }),
 ].join('\n');
-
-/** A fake child process: records stdin, then prints `stdout` (or nothing when hang). */
-function fakeSpawn(stdout: string | null, opts: { error?: string } = {}) {
-  const calls: { cmd: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; stdin: string }[] = [];
-  const spawn: SpawnFn = (cmd, args, o) => {
-    const child = new EventEmitter() as EventEmitter & { stdin: PassThrough; stdout: PassThrough; stderr: PassThrough; kill: (s: string) => void; exitCode: number | null };
-    child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.exitCode = null;
-    const rec = { cmd, args, cwd: o.cwd, env: o.env, stdin: '' };
-    calls.push(rec);
-    child.stdin.on('data', (d) => { rec.stdin += d.toString(); });
-    child.kill = vi.fn(() => { child.exitCode = 143; setImmediate(() => child.emit('close', 143)); });
-    setImmediate(() => {
-      if (opts.error) { child.emit('error', Object.assign(new Error('x'), { code: opts.error })); return; }
-      if (stdout === null) return;
-      child.stdout.write(stdout);
-      child.exitCode = 0;
-      child.emit('close', 0);
-    });
-    return child as never;
-  };
-  return { spawn, calls };
-}
 
 describe('claudeArgs', () => {
   it('isolates the CLI: no tools, no MCP, no settings, safe mode, fixed system prompt, schema', () => {

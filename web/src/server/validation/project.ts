@@ -1,13 +1,12 @@
 import { z } from 'zod';
+import { AUDIENCE_KEYS, OBJECTIVE_KEYS, PROFILE_KEYS } from '@/lib/onboarding';
 import { PLATFORMS } from '@/shared/ai/schemas';
 import { line, paragraph } from './common';
 
 const answers = (keys: readonly string[]) =>
   z.object(Object.fromEntries(keys.map((k) => [k, paragraph(4000).optional()]))).strict();
 
-export const PROFILE_KEYS = ['enjoy', 'different', 'topics', 'camera', 'refuse', 'values', 'personality', 'style'] as const;
-export const AUDIENCE_KEYS = ['ideal', 'age', 'gender', 'location', 'interests', 'problems', 'aspirations', 'follow', 'community'] as const;
-export const OBJECTIVE_KEYS = ['followerTarget', 'followerDate', 'incomeTarget', 'incomeDate', 'monetisation', 'partners', 'industries', 'other'] as const;
+export { AUDIENCE_KEYS, OBJECTIVE_KEYS, PROFILE_KEYS };
 
 export const ProjectCreate = z.object({
   name: line(120).pipe(z.string().min(1)),
@@ -36,3 +35,10 @@ export const ProjectUpdate = z.object({
   onboarded: z.boolean().optional(),
 }).strict();
 export type ProjectUpdate = z.infer<typeof ProjectUpdate>;
+
+/** Answers to the AI follow-up questions: only ids that are already stored are touched (see repositories/projects). */
+export const FollowupAnswers = z.object({
+  answers: z.record(z.string().max(40), paragraph(2000)).default({}),
+  skipped: z.array(z.string().max(40)).max(5).default([]),
+}).strict();
+export type FollowupAnswers = z.infer<typeof FollowupAnswers>;

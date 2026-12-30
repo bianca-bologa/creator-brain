@@ -72,3 +72,15 @@ export async function getWorkerStatus(db: Db, now = new Date()): Promise<{ onlin
   const last = data?.[0]?.last_seen_at ?? null;
   return { online: !!last && now.getTime() - new Date(last).getTime() < 120_000, lastSeenAt: last };
 }
+
+/** The most recent job of a kind for a project (to resume showing its state after a reload), or null. */
+export async function latestAiJob(db: Db, userId: string, projectId: string, kind: Kind): Promise<AiJobView | null> {
+  const pid = Uuid.safeParse(projectId);
+  if (!pid.success) throw new RepoError('not_found');
+  const { data, error } = await db.from('ai_jobs').select(VIEW_COLUMNS)
+    .eq('user_id', Uuid.parse(userId)).eq('project_id', pid.data).eq('kind', JobKind.parse(kind))
+    .order('created_at', { ascending: false }).limit(1);
+  if (error) throw fromPostgrest(error);
+  const row = (data as AiJobRow[] | null)?.[0];
+  return row ? toView(row) : null;
+}

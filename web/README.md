@@ -2,7 +2,15 @@
 
 The real app (PRD Phase 1), mobile-web first: Next.js 16 (App Router, React Server Components), strict TypeScript, Supabase (Postgres, Auth, Storage) in the EU (Frankfurt), hosted on Vercel. AI runs in `../worker/` on the always-on Mac through the Claude subscription: the app only queues AI jobs. The design comes from `../prototype/`, which stays the design sandbox.
 
-**Step 1 of 6 (this step):**
+**Step 2 of 6 (this step):** project onboarding and the AI creator strategy, end to end.
+
+- Onboarding steps 1-5 as real forms (`/onboarding/<id>/<step>`): autosave, validation (name and creator required, follower target above the current count, dates in the future), sticky Back / Save and exit / Continue bar on phones, resume at the last step; "New project" resumes an unfinished one.
+- Step 5 asks the AI computer for follow-up questions (a `followups` job); answer or skip each one.
+- Step 6 and `/strategy`: the AI strategy (a `strategy` job) as a sectioned document with "You said" facts and "AI hypothesis" blocks; edit a section, regenerate (with a confirm), approve (`approve_strategy()`), version history.
+- Dashboard: setup checklist, approved positioning line and pillars with shares.
+- Job states everywhere: waiting, "AI computer seems off", running, done, failed with retry.
+
+**Step 1:**
 
 - Sign-in by email magic link for allowlisted addresses.
 - The phone and desktop shell.
@@ -11,7 +19,7 @@ The real app (PRD Phase 1), mobile-web first: Next.js 16 (App Router, React Serv
 - The AI job queue.
 - The `/api/v1` API for a future native app.
 
-Studio, Create, Looks and Strategy are placeholders for now.
+Studio, Create and Looks are placeholders for now.
 
 ## Run locally
 
@@ -27,7 +35,7 @@ npm run dev        # http://localhost:3000
 | --- | --- |
 | `npm run dev` / `build` / `start` | Next.js. The build needs no credentials: env is read at request time. |
 | `npm run lint` / `typecheck` | ESLint (next/core-web-vitals + TypeScript), `tsc --noEmit` |
-| `npm test` | Vitest. Includes the migrations and RLS run on real Postgres (PGlite), repositories with a mocked Supabase client, validators, the allowlist, and the i18n checker. |
+| `npm test` | Vitest. Includes the migrations and RLS run on real Postgres (PGlite), the onboarding and strategy flow end to end through supabase-js against a PGlite-backed fake Supabase (`tests/support/fakeSupabase.ts`), repositories with a mocked Supabase client, validators, the allowlist, and the i18n checker. |
 | `npm run test:e2e` | Playwright smoke tests of public pages against `next dev`, using placeholder env. Run `npx playwright install chromium` once, or set `PLAYWRIGHT_CHROME=1` to use your installed Chrome. |
 
 Without a Supabase project, `/login` still renders and every other page redirects to it. Sending a link shows "Sign-in is not configured" when the URL or key is missing.
@@ -58,6 +66,7 @@ Pick one of these:
   2. `20261230120100_rls.sql`
   3. `20261230120200_storage.sql`
   4. `20261230120300_ai_jobs.sql`
+  5. `20261231090000_onboarding_strategy.sql`
 - **Supabase CLI.** From `web/`, run `npx supabase login`, then `npx supabase link --project-ref <ref>` (it asks for the database password), then `npx supabase db push`.
 
 Then check the result:

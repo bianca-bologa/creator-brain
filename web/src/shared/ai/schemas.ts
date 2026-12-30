@@ -68,7 +68,11 @@ const Story = z.object({
 /* ---------- inputs ---------- */
 
 export const FollowupsInput = z.object({ project: ProjectContext });
-export const StrategyInput = z.object({ project: ProjectContext });
+export const StrategyInput = z.object({
+  project: ProjectContext,
+  /** The day the strategy is written (YYYY-MM-DD), so target dates can be turned into months. */
+  today: z.iso.date().optional(),
+});
 export const ImageAnalysisInput = z.object({ media: z.array(MediaRef).min(1).max(10) });
 export const AnglesInput = z.object({
   project: ProjectContext,
@@ -92,20 +96,47 @@ export const GenerateInput = z.object({
 /* ---------- results (also the JSON Schema the model must answer with) ---------- */
 
 export const FollowupsResult = z.object({
-  questions: z.array(z.object({ id: text(40), question: text(300) })).min(1).max(3),
+  questions: z.array(z.object({
+    id: text(40).describe('Short stable id in English, for example "refuse", "problems", "goal", "style", "time"'),
+    question: text(300).describe('One focused question, in the job language, about important missing information'),
+  })).min(1).max(3),
 });
 
-const Section = z.object({
-  body: text(4000).describe('The section text, in the job language'),
-  said: text(2000).describe('What the creator said themselves; empty if nothing'),
-  hypothesis: text(2000).describe('AI hypothesis, clearly separate from facts; empty if none'),
-});
+/* What each strategy section must contain (prd.md section 3, step 6). Also sent to the model as field descriptions. */
+export const STRATEGY_SECTION_GUIDE: Record<(typeof STRATEGY_SECTIONS)[number], string> = {
+  positioning: 'Creator positioning: who this creator is for whom, in one or two specific sentences, plus a one-line positioning statement',
+  uvp: 'Unique value proposition: what followers get here that they do not get elsewhere, tied to the creator\'s values',
+  audience: 'Target audience profile. "said": the audience facts the creator gave, one per line. "hypothesis": likely segments and characteristics the AI infers',
+  personas: 'Two or three audience personas (bold name, what they want, what they respond to). Mark them as hypotheses',
+  pillars: 'Content pillars: one line per pillar with its share of posts and why it fits this creator',
+  formats: 'Recommended content formats and what each format is for (reach, saves, closeness)',
+  frequency: 'Recommended publishing frequency that the creator can sustain',
+  community: 'Community-building strategy: rituals, questions, replies, recurring community moments',
+  growth: 'Follower growth strategy. "said": the follower target and date. Body: growth arithmetic when numbers are given. "hypothesis": assumptions and dependencies',
+  partnerships: 'Brand partnership strategy: brands and industries named, what to build before pitching, where to start',
+  monetisation: 'Monetisation roadmap in stages, the income target assessed honestly, and an explicit statement that nothing is guaranteed. "hypothesis": what the stage thresholds depend on',
+  tone: 'Tone of voice: do and don\'t, grounded in the creator\'s own communication style and personality',
+  series: 'Recurring content themes and series, one per line, linked to the pillars',
+  experiments: 'Three or four concrete content experiments, with what to compare and how to read the result',
+};
+
+const Section = (k: (typeof STRATEGY_SECTIONS)[number]) => z.object({
+  body: text(4000).describe('The section text in the job language. Short paragraphs; **bold** allowed; new lines separate items'),
+  said: text(2000).describe('Only what the creator stated themselves, restated briefly; empty string if nothing'),
+  hypothesis: text(2000).describe('AI hypotheses, assumptions or dependencies, kept apart from facts; empty string if none'),
+}).describe(STRATEGY_SECTION_GUIDE[k]);
+type SectionSchema = ReturnType<typeof Section>;
 export const StrategyResult = z.object({
-  sections: z.object(Object.fromEntries(STRATEGY_SECTIONS.map((k) => [k, Section])) as Record<(typeof STRATEGY_SECTIONS)[number], typeof Section>),
+  sections: z.object(Object.fromEntries(STRATEGY_SECTIONS.map((k) => [k, Section(k)])) as Record<(typeof STRATEGY_SECTIONS)[number], SectionSchema>),
   pillars: z.array(z.object({
-    name: text(80), share: z.number().int().min(0).max(100), why: text(400), series: text(200), ideas: z.array(text(200)).min(1).max(5),
+    name: text(80).describe('Pillar name, specific to this creator'),
+    share: z.number().int().min(0).max(100).describe('Share of posts in percent; all shares add up to 100'),
+    why: text(400).describe('Why this pillar fits this creator and audience'),
+    series: text(200).describe('A recurring series for this pillar'),
+    ideas: z.array(text(200)).min(1).max(5).describe('Concrete post ideas'),
   })).min(2).max(5),
 });
+export type StrategyResult = z.infer<typeof StrategyResult>;
 
 export const ImageAnalysisResult = z.object({
   images: z.array(z.object({

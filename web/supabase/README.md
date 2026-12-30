@@ -8,6 +8,7 @@ Migrations in `migrations/`, applied in file-name order:
 | `20261230120100_rls.sql` | RLS and grants for every table |
 | `20261230120200_storage.sql` | Private `media` bucket and its policies |
 | `20261230120300_ai_jobs.sql` | AI job queue, worker liveness, worker-only functions |
+| `20261231090000_onboarding_strategy.sql` | `strategies.ai_job_id` (the job a version came from; unique, so a job is applied once) and `projects.followups_job_id` (the applied follow-up job), both with owner-scoped composite foreign keys to `ai_jobs` (`on delete set null`); index `ai_jobs (project_id, kind, created_at desc)` |
 
 They are written to be safe to run again (`if not exists`, `create or replace`, `drop policy if exists`). `web/tests/unit/db/rls.test.ts` runs them twice on real Postgres (PGlite) against a stand-in for Supabase's `auth` and `storage` schemas, and checks every rule below as the `anon`, `authenticated` and `service_role` roles.
 
