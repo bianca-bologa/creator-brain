@@ -28,7 +28,7 @@ No build step, no dependencies, no network. Plain HTML, CSS and JavaScript: clas
 - Never hard-code user-facing text: add a key to **both** dictionaries, then run `node scripts/i18n-check.js` (it must print OK).
 - Store ids, not labels (look categories, strategy section changes, insight kinds). Data names (fonts categories, pairings, palettes, styles, starter looks, formats) are getters that read the dictionary.
 - The mock AI writes in `I18n.lang` and stamps generated content with `lang`. A real server call must send the language and ask the model to write natively in it, not translate.
-- Romanian: use comma-below **ș ț Ș Ț** (U+0219, U+021B, U+0218, U+021A), never cedilla ş ţ; Romanian quotes „…”; informal "tu". Hashtags go without diacritics, as Romanian creators write them.
+- Romanian is written **without diacritics** (product decision): a not ă/â, i not î, s not ș, t not ț, in the UI and in everything the mock AI writes. `i18n-check` enforces it for `ro.js`. Text the user types is kept exactly as written, and fonts must still render diacritics for it. Romanian quotes „…”; informal "tu".
 - Add a language: copy `en.js` to `xx.js`, call `I18n.add('xx', { name, locale, speech }, {...})`, list its plural forms in `scripts/i18n-check.js`, and add the `<script>` tag to `index.html`. Check that the fonts cover its letters.
 
 ## Naming

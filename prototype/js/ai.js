@@ -6,8 +6,8 @@
    LANGUAGE: every output is written in the app language (I18n.lang, 'ro' by default). The sentences come from the
    `ai.*` entries of the active dictionary, not from translation of English output. The real server call must receive
    the same language code (send `lang` with the request body) and the system prompt must tell the model to write natively
-   in that language for that market: for Romanian, contemporary Instagram/TikTok Romanian with correct diacritics
-   (ă â î ș ț, comma-below ș ț, never cedilla ş ţ), Romanian hashtags and local references. Generated objects carry
+   in that language for that market: for Romanian, contemporary Instagram/TikTok Romanian written WITHOUT diacritics
+   (a not ă/â, i not î, s not ș, t not ț: a product decision), Romanian hashtags and local references. Generated objects carry
    `lang` so saved content keeps the language it was written in when the app language changes later.
    Reading the creator's input (regexes below) accepts both English and Romanian. */
 'use strict';
@@ -51,9 +51,10 @@ const AI = (() => {
       .map(asNoun).filter((x) => x.length > 2 && x.length < 70);
   }
   /* Romanian answers come as verbs ("Îmi place să alerg, să înot"); the strategy text needs nouns ("alergat, înot"). */
-  const RO_NOUNS = [[/^alerg(?!\p{L})/iu, 'alergat'], [/^înot(?!\p{L})/iu, 'înot'], [/^merg (cu|pe) bicicleta/iu, 'mers pe bicicletă'], [/^merg pe munte/iu, 'drumeții pe munte'],
-    [/^călătoresc/iu, 'călătorii'], [/^gătesc/iu, 'gătit'], [/^fac sport/iu, 'sport'], [/^fac(em)? prostioare/iu, 'prostioare'], [/^fac yoga/iu, 'yoga'], [/^dansez/iu, 'dans'],
-    [/^citesc/iu, 'citit'], [/^pictez/iu, 'pictură'], [/^arăt cum e /iu, ''], [/^arăt /iu, ''], [/^le încurajez pe /iu, 'încurajarea altor '], [/^încurajez /iu, 'încurajarea ']];
+  /* Patterns accept input with or without diacritics; the output is written without them (Romanian UI rule). */
+  const RO_NOUNS = [[/^alerg(?!\p{L})/iu, 'alergat'], [/^[îi]not(?!\p{L})/iu, 'inot'], [/^merg (cu|pe) biciclet[ăa]/iu, 'mers pe bicicleta'], [/^merg pe munte/iu, 'drumetii pe munte'],
+    [/^c[ăa]l[ăa]toresc/iu, 'calatorii'], [/^g[ăa]tesc/iu, 'gatit'], [/^fac sport/iu, 'sport'], [/^fac(em)? prostioare/iu, 'prostioare'], [/^fac yoga/iu, 'yoga'], [/^dansez/iu, 'dans'],
+    [/^citesc/iu, 'citit'], [/^pictez/iu, 'pictura'], [/^ar[ăa]t cum e /iu, ''], [/^ar[ăa]t /iu, ''], [/^le [îi]ncurajez pe /iu, 'incurajarea altor '], [/^[îi]ncurajez /iu, 'incurajarea ']];
   function asNoun(x) { for (const [re, to] of RO_NOUNS) if (re.test(x)) return x.replace(re, to).trim(); return x; }
 
   /* Pillar buckets: detection is bilingual; names, reasons, series and ideas come from ai.bucket.<id>.* */
