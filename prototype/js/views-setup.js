@@ -104,8 +104,41 @@ const OB_FIELDS = {
   ],
 };
 
+
+/* Shared frame for onboarding steps 1-6: header (logo, language, theme), step indicator, and an action bar
+   (Back / Save and exit / primary) that is sticky at the bottom of the screen on phones. */
+function obHead(p, step) {
+  const editing = !!p.onboarded;
+  return `<header class="ob-head"><a class="brand" href="${editing ? '#/dashboard' : '#/welcome'}"><span class="logo" aria-hidden="true"></span><span>Creator Brain</span></a><div class="row gap">${I18n.switcher('top')}${Theme.switcher('top')}${editing && step < 6 ? `<a class="btn ghost small" href="#/dashboard">${L('ob.doneEditing')}</a>` : ''}</div></header>`;
+}
+function obIndicator(p, step) {
+  const hasApproved = p.strategy.versions.length > 0;
+  return `<ol class="ob-steps" aria-label="${U.esc(L('ob.progress'))}">${obSteps().map((s, i) => {
+    const n = i + 1;
+    const reach = n !== step && (n < 6 ? n <= Math.max(p.obStep || 1, step === 6 ? 5 : 0) : p.onboarded && !hasApproved);
+    const href = n < 6 ? `#/onboarding/${n}` : '#/strategy?first=1';
+    return `<li class="${n === step ? 'on' : n < step ? 'done' : ''}"${n === step ? ' aria-current="step"' : ''}>${reach ? `<a href="${href}">` : '<span>'}<b>${n}</b>${s}${reach ? '</a>' : '</span>'}</li>`;
+  }).join('')}</ol>`;
+}
+/* opts: back (href), primary (html for the main button) */
+function obBar(opts) {
+  return `<div class="ob-bar" role="group" aria-label="${U.esc(L('ob.actions'))}">
+    <a class="btn ghost ob-back" href="${opts.back}">${L('common.back')}</a>
+    <span class="muted small saved-note" aria-live="polite">${L('common.savedAuto')}</span>
+    <button type="button" class="btn ghost ob-exit" data-ob-exit>${L('ob.saveExit')}</button>
+    ${opts.primary}
+  </div>`;
+}
+function obBindExit(root, p) {
+  U.$$('[data-ob-exit]', root).forEach((b) => b.addEventListener('click', () => {
+    Store.save(); U.toast(L('ob.exitSaved')); App.go(p.onboarded ? '#/dashboard' : '#/welcome');
+  }));
+}
+
 Views.onboarding = (parts) => {
   if (parts[0] === 'new') {
+    const open = Store.state.projects.find((x) => !x.onboarded);
+    if (open) { Store.state.activeId = open.id; Store.save(); return { redirect: `#/onboarding/${open.obStep || 1}` }; }
     const p = Store.newProject();
     Store.state.projects.push(p); Store.state.activeId = p.id; Store.save();
     return { redirect: '#/onboarding/1' };
@@ -116,10 +149,6 @@ Views.onboarding = (parts) => {
   p.obStep = Math.max(p.obStep || 1, step);
   const editing = p.onboarded;
   const h = L(`ob.intro.${step}.h`), sub = L(`ob.intro.${step}.sub`);
-  const indicator = `<ol class="ob-steps" aria-label="${U.esc(L('ob.progress'))}">${obSteps().map((s, i) => {
-    const n = i + 1; const reach = n <= (p.obStep || 1) && n <= 5;
-    return `<li class="${n === step ? 'on' : n < step ? 'done' : ''}">${reach && n !== step ? `<a href="#/onboarding/${n}">` : '<span>'}<b>${n}</b>${s}${reach && n !== step ? '</a>' : '</span>'}</li>`;
-  }).join('')}</ol>`;
   let body;
   if (step < 5) {
     body = `<div class="form-grid">${OB_FIELDS[step](p).map((f) => U.field(Object.assign({ value: U.getPath(p, f.bind) }, f))).join('')}</div>`;
@@ -137,21 +166,19 @@ Views.onboarding = (parts) => {
   return {
     shell: false, title: L('ob.title'),
     html: `<div class="onboarding">
-      <header class="ob-head"><a class="brand" href="${editing ? '#/dashboard' : '#/welcome'}"><span class="logo" aria-hidden="true"></span><span>Creator Brain</span></a><div class="row gap">${I18n.switcher('top')}${Theme.switcher('top')}${editing ? `<a class="btn ghost small" href="#/dashboard">${L('ob.doneEditing')}</a>` : ''}</div></header>
-      ${indicator}
+      ${obHead(p, step)}
+      ${obIndicator(p, step)}
       <form class="ob-card" id="obForm" novalidate>
         <p class="eyebrow">${L('ob.stepOf', { step, total: 6 })}</p>
         <h1>${h}</h1><p class="lede">${sub}</p>
         ${body}
-        <div class="row between form-actions">
-          ${step > 1 ? `<a class="btn ghost" href="#/onboarding/${step - 1}">${L('common.back')}</a>` : '<span></span>'}
-          <div class="row gap"><span class="muted small saved-note" aria-live="polite">${L('common.savedAuto')}</span><button type="submit" class="btn primary">${nextLabel}</button></div>
-        </div>
+        ${obBar({ back: step > 1 ? `#/onboarding/${step - 1}` : editing ? '#/dashboard' : '#/welcome', primary: `<button type="submit" class="btn primary ob-primary">${nextLabel}</button>` })}
       </form>
     </div>`,
     mount(root) {
       const form = U.$('#obForm', root);
       U.bindForm(form, p, () => Store.save());
+      obBindExit(root, p);
       if (step === 5) {
         const run = () => Jobs.run('followups:' + p.id, () => AI.followups(p), (q) => { p.followups = q; });
         if (!p.followups || !p.followups.length) { if (!Jobs.get('followups:' + p.id)) run(); }
@@ -179,7 +206,7 @@ Views.onboarding = (parts) => {
         (p.followups || []).forEach((q) => { if (q.a && q.id === 'refuse' && !p.profile.refuse) p.profile.refuse = q.a; if (q.a && q.id === 'style' && !p.profile.style) p.profile.style = q.a; if (q.a && q.id === 'problems' && !p.audience.problems) p.audience.problems = q.a; });
         const wasOnboarded = p.onboarded;
         p.onboarded = true; Store.save();
-        if (wasOnboarded) { U.toast(L('ob.savedToast')); App.go('#/strategy'); }
+        if (wasOnboarded && p.strategy.versions.length) { U.toast(L('ob.savedToast')); App.go('#/strategy'); }
         else App.go('#/strategy?first=1');
       });
     },
@@ -195,14 +222,25 @@ Views.strategy = (parts, q) => {
   const job = Jobs.get('strategy:' + p.id);
   const gen = () => Jobs.run('strategy:' + p.id, () => AI.strategy(p), (s) => { st.draft = { sections: s, generated: new Date().toISOString() }; });
   if (!st.draft && !last && !job) { setTimeout(gen, 0); }
-  const first = q.first === '1';
+  const first = !last; /* no approved version yet: this is still onboarding step 6 */
+  /* Step 6 of onboarding wears the same frame as steps 1-5, in every state (loading, error, draft). */
+  const frame = (inner, bar) => `<div class="onboarding wide">${obHead(p, 6)}${obIndicator(p, 6)}${inner}${bar}</div>`;
+  const barBack = '#/onboarding/5';
   if (job && job.status === 'loading') {
-    return { title: L('strategy.title'), shell: !first, nav: 'strategy', html: `<div class="page narrow">${first ? `<p class="eyebrow">${L('ob.stepOf', { step: 6, total: 6 })}</p>` : ''}<h1>${L('strategy.creating')}</h1>${V.loading(L('strategy.loading'))}<div class="skeleton-doc">${'<div class="sk"></div>'.repeat(6)}</div></div>` };
+    const inner = `<div class="page narrow"><p class="eyebrow">${L('ob.stepOf', { step: 6, total: 6 })}</p><h1>${L('strategy.creating')}</h1>${V.loading(L('strategy.loading'))}<div class="skeleton-doc">${'<div class="sk"></div>'.repeat(6)}</div></div>`;
+    if (!first) return { title: L('strategy.title'), nav: 'strategy', html: `<div class="page narrow"><h1>${L('strategy.creating')}</h1>${V.loading(L('strategy.loading'))}<div class="skeleton-doc">${'<div class="sk"></div>'.repeat(6)}</div></div>` };
+    return { title: L('strategy.title'), shell: false, html: frame(inner, obBar({ back: barBack, primary: `<button type="button" class="btn primary ob-primary" disabled aria-busy="true">${L('strategy.creatingShort')}</button>` })), mount(root) { obBindExit(root, p); } };
   }
   if (job && job.status === 'error' && !st.draft && !last) {
-    return { title: L('strategy.title'), shell: !first, nav: 'strategy', html: `<div class="page narrow"><h1>${L('strategy.h1')}</h1>${V.error(job.error, 'strategy')}<p class="muted">${L('strategy.answersSaved')}</p></div>`, mount(root) { U.$$('[data-retry]', root).forEach((b) => b.addEventListener('click', gen)); } };
+    const inner = `<div class="page narrow">${first ? `<p class="eyebrow">${L('ob.stepOf', { step: 6, total: 6 })}</p>` : ''}<h1>${L('strategy.h1')}</h1>${V.error(job.error, 'strategy')}<p class="muted">${L('strategy.answersSaved')}</p></div>`;
+    const mount = (root) => { U.$$('[data-retry]', root).forEach((b) => b.addEventListener('click', gen)); obBindExit(root, p); };
+    if (!first) return { title: L('strategy.title'), nav: 'strategy', html: inner, mount };
+    return { title: L('strategy.title'), shell: false, html: frame(inner, obBar({ back: barBack, primary: `<button type="button" class="btn primary ob-primary" data-retry>${L('common.retry')}</button>` })), mount };
   }
-  if (!st.draft && !last) return { title: L('strategy.title'), html: `<div class="page narrow">${V.loading(L('strategy.starting'))}</div>` };
+  if (!st.draft && !last) {
+    const inner = `<div class="page narrow">${V.loading(L('strategy.starting'))}</div>`;
+    return { title: L('strategy.title'), shell: false, html: frame(inner, obBar({ back: barBack, primary: `<button type="button" class="btn primary ob-primary" disabled>${L('strategy.creatingShort')}</button>` })), mount(root) { obBindExit(root, p); } };
+  }
   const sections = st.draft ? st.draft.sections : last.sections;
   const status = st.draft ? (last ? `<span class="badge warn">${LH('strategy.unapproved', { v: last.v })}</span>` : `<span class="badge warn">${L('strategy.draft')}</span>`) : `<span class="badge ok">${LH('strategy.approvedBadge', { v: last.v, date: U.fmtDate(last.date) })}</span>`;
   const justApproved = q.approved === '1';
@@ -221,13 +259,13 @@ Views.strategy = (parts, q) => {
         : `${s.said ? `<div class="fact"><span class="tag fact-tag">${L('strategy.youSaid')}</span>${V.md(s.said)}</div>` : ''}${s.body ? `<div class="prose">${V.md(s.body)}</div>` : ''}${s.hypothesis ? `<div class="hypo"><span class="tag ai">${L('strategy.aiHyp')}</span>${V.md(s.hypothesis)}</div>` : ''}`}
     </section>`;
   }).join('');
-  const html = `<div class="page doc">
-    ${first && !last ? `<p class="eyebrow">${L('ob.stepOf', { step: 6, total: 6 })}</p>` : ''}
+  const docHtml = `<div class="page doc">
+    ${first ? `<p class="eyebrow">${L('ob.stepOf', { step: 6, total: 6 })}</p>` : ''}
     <header class="page-head">
       <div><h1>${L('strategy.h1')}</h1><p class="muted">${U.esc(p.info.name)} · ${status}</p></div>
       <div class="row gap wrap">
         <button class="btn ghost" id="regen">${L('common.regenerate')}</button>
-        ${st.draft ? `<button class="btn primary" id="approve">${L('strategy.approve')}</button>` : ''}
+        ${st.draft && !first ? `<button class="btn primary" id="approve">${L('strategy.approve')}</button>` : ''}
       </div>
     </header>
     ${justApproved ? `<div class="callout ok" role="status"><strong>${L('strategy.approvedTitle')}</strong> ${L('strategy.approvedText')} <div class="row gap mt"><a class="btn primary small" href="#/brand">${L('strategy.firstLook')}</a><a class="btn ghost small" href="#/dashboard">${L('strategy.toDashboard')}</a></div></div>` : ''}
@@ -242,9 +280,11 @@ Views.strategy = (parts, q) => {
       </div>
     </div>
   </div>`;
+  const html = first ? frame(docHtml, obBar({ back: barBack, primary: `<button type="button" class="btn primary ob-primary" id="approve">${L('strategy.approveContinue')}</button>` })) : docHtml;
   return {
-    title: L('strategy.title'), shell: !(first && !last), nav: 'strategy', html,
+    title: L('strategy.title'), shell: !first, nav: 'strategy', html,
     mount(root) {
+      obBindExit(root, p);
       U.$$('[data-jump]', root).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const t = document.getElementById(a.dataset.jump); t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.setAttribute('tabindex', '-1'); t.focus({ preventScroll: true }); }));
       U.$$('[data-retry]', root).forEach((b) => b.addEventListener('click', gen));
       U.$$('[data-edit]', root).forEach((b) => b.addEventListener('click', () => { strategyEditing = b.dataset.edit; App.render(); setTimeout(() => { const t = U.$('#es_body'); t && t.focus(); }, 0); }));
@@ -273,7 +313,7 @@ Views.dashboard = () => {
   const last = p.strategy.versions[p.strategy.versions.length - 1];
   const steps = [
     [L('dash.step.profile'), true, '#/onboarding/2'],
-    [L('dash.step.strategy'), !!last, '#/strategy'],
+    [L(last ? 'dash.step.strategy' : 'dash.step.strategyReview'), !!last, last ? '#/strategy' : '#/strategy?first=1'],
     [L('dash.step.look'), p.designSystems.length > 0, '#/brand'],
     [L('dash.step.content'), p.contents.some((c) => c.generated), '#/new'],
   ];
@@ -297,8 +337,8 @@ Views.dashboard = () => {
             : `<p class="muted">${L('dash.nothing')}</p><a class="btn small" href="#/new">${L('dash.firstPost')}</a>`}
         </section>
         <section class="card" aria-labelledby="stratH">
-          <div class="row between"><h2 id="stratH" class="h3">${L('dash.strategy')}</h2><a href="#/strategy" class="small">${last ? L('dash.openV', { v: last.v }) : L('dash.review')}</a></div>
-          ${last ? `<div class="prose small-prose">${V.md(last.sections.positioning.body.split('\n')[0])}</div><h3 class="h4">${L('common.pillars')}</h3><ul class="pillars">${pillars.map((x) => `<li><span class="bar" data-w="${x.share}"></span><span>${U.esc(x.name)}</span><span class="muted small">${x.share}%</span></li>`).join('')}</ul>` : `<p class="muted">${L('dash.notApproved')}</p><a class="btn small" href="#/strategy">${L('dash.reviewStrategy')}</a>`}
+          <div class="row between"><h2 id="stratH" class="h3">${L('dash.strategy')}</h2><a href="${last ? '#/strategy' : '#/strategy?first=1'}" class="small">${last ? L('dash.openV', { v: last.v }) : L('dash.review')}</a></div>
+          ${last ? `<div class="prose small-prose">${V.md(last.sections.positioning.body.split('\n')[0])}</div><h3 class="h4">${L('common.pillars')}</h3><ul class="pillars">${pillars.map((x) => `<li><span class="bar" data-w="${x.share}"></span><span>${U.esc(x.name)}</span><span class="muted small">${x.share}%</span></li>`).join('')}</ul>` : `<p class="muted">${L('dash.notApproved')}</p><a class="btn small primary" href="#/strategy?first=1">${L('dash.reviewStrategy')}</a>`}
         </section>
       </div>
       <section class="card" aria-labelledby="dsH">
