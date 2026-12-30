@@ -13,6 +13,9 @@ export const project = {
 };
 export const story = { story: 'Azi la 6 am fost la bazin desi n-aveam chef.' };
 export const media = (ids = [M1, M2]) => ids.map((mediaId, i) => ({ mediaId, storagePath: `${USER}/p/c/${i}.jpg`, mimeType: 'image/jpeg' as const }));
+export const anglesInput = (over: Record<string, unknown> = {}) => ({
+  project, strategy: null, format: 'ig-carousel', story, imageSummaries: [], recent: [], ...over,
+});
 export const generateInput = (ids = [M1, M2]) => ({
   project, strategy: null, format: 'ig-carousel', story, angle: { name: 'Povestea', approach: 'storytelling', objective: 'trust', line: 'Ora 6.' },
   lookName: null, media: media(ids),

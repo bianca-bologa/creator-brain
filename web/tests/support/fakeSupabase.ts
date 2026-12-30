@@ -1,9 +1,13 @@
 /* A local stand-in for Supabase, for tests and local walkthroughs only: PostgREST's HTTP API (the subset this app
-   uses) and GET /auth/v1/user, served from PGlite with the real migrations and Row Level Security.
+   uses), GET /auth/v1/user and the Storage API calls the app and worker make (signed upload URLs, uploads, object
+   info, list, signed read URLs, download, remove), served from PGlite with the real migrations and Row Level
+   Security. Storage permissions are the real storage.objects policies: every object operation inserts, selects or
+   deletes the object's row as the caller's role. File bytes are kept in memory.
    Every request runs in its own transaction as `anon`, `authenticated` (auth.uid() = the token's sub) or
    `service_role` (the worker's secret key), exactly like the hosted database enforces it.
    Not a security boundary and never deployed: tokens are decoded, not verified.
    Run standalone: node tests/support/fakeSupabase.ts  (PORT, SERVICE_KEY, USER_ID, USER_EMAIL env). */
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -16,7 +20,8 @@ const STUB = join(HERE, '..', 'unit', 'db', 'supabase-stub.sql');
 
 export type FakeUser = { id: string; email: string };
 type Who = { role: 'anon' | 'authenticated' | 'service_role'; sub: string; user: FakeUser | null };
-type Result = { status: number; body?: unknown; headers?: Record<string, string> };
+type Result = { status: number; body?: unknown; headers?: Record<string, string>; raw?: Buffer };
+type StoredFile = { bytes: Buffer; mime: string; createdAt: string };
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 const ident = (s: string) => { const t = s.trim(); if (!IDENT.test(t)) throw new HttpError(400, 'PGRST100', `bad identifier ${t.slice(0, 40)}`); return `"${t}"`; };
@@ -188,12 +193,151 @@ export async function createFakeSupabase(o: { users: FakeUser[]; serviceKey: str
     });
   }
 
+  /* ---------- Storage ---------- */
+  const files = new Map<string, StoredFile>(); // key: "<bucket>/<name>"
+  const secret = randomBytes(32);
+  const sign = (claims: Record<string, unknown>) => {
+    const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
+    return `${payload}.${createHmac('sha256', secret).update(payload).digest('base64url')}`;
+  };
+  const verifyToken = (token: string, kind: 'upload' | 'read', bucket: string, name: string): Record<string, unknown> | null => {
+    const [payload, mac] = token.split('.');
+    if (!payload || !mac) return null;
+    const want = createHmac('sha256', secret).update(payload).digest();
+    const got = Buffer.from(mac, 'base64url');
+    if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+    const c = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
+    if (c.k !== kind || c.b !== bucket || c.n !== name || typeof c.x !== 'number' || c.x * 1000 < Date.now()) return null;
+    return c;
+  };
+  const objectName = (segments: string[]) => {
+    const parts = segments.map((x) => decodeURIComponent(x));
+    if (!parts.length || parts.some((x) => x === '' || x === '.' || x === '..')) throw new HttpError(400, 'InvalidKey', 'invalid key');
+    return parts.join('/');
+  };
+  const storageError = (status: number, error: string, message: string) => new HttpError(status, error, message);
+  /** Runs `sql` on storage.objects as the caller; the row-level policies decide. Returns the rows it touched. */
+  const objectRows = (w: Who, sql: string, args: unknown[]) => asRole(w, async () => (await db.query<Record<string, unknown>>(sql, args)).rows);
+  const canInsert = (w: Who, bucket: string, name: string) => asRole(w, async () => {
+    await db.exec('savepoint chk');
+    try { await db.query('insert into storage.objects (bucket_id, name) values ($1, $2)', [bucket, name]); }
+    finally { await db.exec('rollback to savepoint chk'); }
+  });
+  const canSelect = async (w: Who, bucket: string, name: string) =>
+    (await objectRows(w, 'select name from storage.objects where bucket_id = $1 and name = $2', [bucket, name])).length === 1;
+  const fileInfo = (bucket: string, name: string, f: StoredFile) => ({
+    id: `${bucket}/${name}`, name, version: '1', size: f.bytes.length, content_type: f.mime, cache_control: 'max-age=3600',
+    etag: `"${f.bytes.length}"`, metadata: { size: f.bytes.length, mimetype: f.mime }, last_modified: f.createdAt, created_at: f.createdAt,
+  });
+
+  async function putObject(w: Who, bucket: string, name: string, req: IncomingMessage, bytes: Buffer): Promise<Result> {
+    const b = (await db.query<{ file_size_limit: number | null; allowed_mime_types: string[] | null }>('select file_size_limit, allowed_mime_types from storage.buckets where id = $1', [bucket])).rows[0];
+    if (!b) throw storageError(404, 'Bucket not found', 'Bucket not found');
+    const mime = String(req.headers['content-type'] ?? 'application/octet-stream').split(';')[0]!.trim().toLowerCase();
+    if (mime.startsWith('multipart/')) throw storageError(400, 'InvalidRequest', 'the fake accepts raw bodies only');
+    if (b.file_size_limit && bytes.length > Number(b.file_size_limit)) throw storageError(413, 'Payload too large', 'The object exceeded the maximum allowed size');
+    if (b.allowed_mime_types?.length && !b.allowed_mime_types.includes(mime)) throw storageError(415, 'invalid_mime_type', `mime type ${mime} is not supported`);
+    if (!bytes.length) throw storageError(400, 'InvalidRequest', 'empty body');
+    if (files.has(`${bucket}/${name}`)) throw storageError(409, 'Duplicate', 'The resource already exists');
+    await asRole(w, async () => { await db.query('insert into storage.objects (bucket_id, name) values ($1, $2)', [bucket, name]); });
+    files.set(`${bucket}/${name}`, { bytes, mime, createdAt: new Date().toISOString() });
+    return { status: 200, body: { Key: `${bucket}/${name}`, Id: `${bucket}/${name}` } };
+  }
+
+  async function storage(req: IncomingMessage, w: Who, url: URL, raw: Buffer): Promise<Result> {
+    const seg = url.pathname.replace(/^\/storage\/v1\//, '').split('/').filter((x, i, a) => x !== '' || i < a.length - 1);
+    const json = () => (raw.length ? JSON.parse(raw.toString('utf8')) as Record<string, unknown> : {});
+    const m = req.method ?? 'GET';
+    if (seg[0] !== 'object') return { status: 404, body: { statusCode: '404', error: 'not_found', message: 'not found' } };
+    const route = seg[1] ?? '';
+    // Signed upload URL: POST /object/upload/sign/:bucket/:name ; upload: PUT same path ?token=
+    if (route === 'upload' && seg[2] === 'sign') {
+      const bucket = seg[3] ?? '', name = objectName(seg.slice(4));
+      if (m === 'POST') {
+        if (w.role === 'anon') throw storageError(400, 'Unauthorized', 'Invalid JWT');
+        await canInsert(w, bucket, name);
+        const token = sign({ k: 'upload', b: bucket, n: name, r: w.role, s: w.sub, x: Math.floor(Date.now() / 1000) + 7200 });
+        return { status: 200, body: { url: `/object/upload/sign/${bucket}/${name}?token=${token}` } };
+      }
+      if (m === 'PUT') {
+        const c = verifyToken(url.searchParams.get('token') ?? '', 'upload', bucket, name);
+        if (!c) throw storageError(400, 'InvalidSignature', 'The signature is invalid or has expired');
+        const as: Who = { role: c.r === 'service_role' ? 'service_role' : 'authenticated', sub: String(c.s ?? ''), user: null };
+        return putObject(as, bucket, name, req, raw);
+      }
+    }
+    if (route === 'info' && m === 'GET') {
+      const bucket = seg[2] ?? '', name = objectName(seg.slice(3));
+      const f = files.get(`${bucket}/${name}`);
+      if (!f || !(await canSelect(w, bucket, name))) throw storageError(404, 'not_found', 'Object not found');
+      return { status: 200, body: fileInfo(bucket, name, f) };
+    }
+    if (route === 'list' && m === 'POST') {
+      const bucket = seg[2] ?? '';
+      const b = json();
+      const prefix = String(b.prefix ?? '').replace(/\/+$/, '');
+      const rows = await objectRows(w, 'select name from storage.objects where bucket_id = $1 and name like $2 order by name', [bucket, `${prefix.replace(/[\\%_]/g, '\\$&')}/%`]);
+      const search = String(b.search ?? '');
+      const out = rows.map((r) => String(r.name)).filter((n) => !n.slice(prefix.length + 1).includes('/'))
+        .map((n) => ({ n, short: n.slice(prefix.length + 1) })).filter((x) => !search || x.short.includes(search))
+        .slice(Number(b.offset ?? 0), Number(b.offset ?? 0) + Number(b.limit ?? 100))
+        .map((x) => { const f = files.get(`${bucket}/${x.n}`); return { name: x.short, id: x.n, updated_at: f?.createdAt, created_at: f?.createdAt, metadata: f ? { size: f.bytes.length, mimetype: f.mime } : null }; });
+      return { status: 200, body: out };
+    }
+    if (route === 'sign') {
+      const bucket = seg[2] ?? '';
+      if (m === 'POST' && seg.length === 3) {
+        const b = json();
+        const ttl = Math.max(1, Math.min(604800, Number(b.expiresIn) || 60));
+        const paths = Array.isArray(b.paths) ? b.paths.map(String) : [];
+        const out = [];
+        for (const p of paths) {
+          const ok = files.has(`${bucket}/${p}`) && (await canSelect(w, bucket, p));
+          out.push(ok ? { path: p, signedURL: `/object/sign/${bucket}/${p}?token=${sign({ k: 'read', b: bucket, n: p, x: Math.floor(Date.now() / 1000) + ttl })}`, error: null }
+            : { path: p, signedURL: null, error: 'Either the object does not exist or you do not have access to it' });
+        }
+        return { status: 200, body: out };
+      }
+      const name = objectName(seg.slice(3));
+      if (m === 'POST') {
+        const ttl = Math.max(1, Math.min(604800, Number(json().expiresIn) || 60));
+        if (!files.has(`${bucket}/${name}`) || !(await canSelect(w, bucket, name))) throw storageError(400, 'not_found', 'Object not found');
+        return { status: 200, body: { signedURL: `/object/sign/${bucket}/${name}?token=${sign({ k: 'read', b: bucket, n: name, x: Math.floor(Date.now() / 1000) + ttl })}` } };
+      }
+      if (m === 'GET') {
+        const f = files.get(`${bucket}/${name}`);
+        if (!f || !verifyToken(url.searchParams.get('token') ?? '', 'read', bucket, name)) throw storageError(400, 'InvalidSignature', 'The signature is invalid or has expired');
+        return { status: 200, raw: f.bytes, headers: { 'content-type': f.mime, 'cache-control': 'private, max-age=3600' } };
+      }
+    }
+    // Download: GET /object/:bucket/:name or /object/authenticated/:bucket/:name ; direct upload: POST /object/:bucket/:name
+    const off = route === 'authenticated' ? 2 : 1;
+    const bucket = seg[off] ?? '';
+    if (m === 'DELETE' && seg.length === off + 1) {
+      const prefixes = Array.isArray(json().prefixes) ? (json().prefixes as unknown[]).map(String) : [];
+      const rows = await objectRows(w, 'delete from storage.objects where bucket_id = $1 and name = any($2) returning name, bucket_id', [bucket, prefixes]);
+      for (const r of rows) files.delete(`${bucket}/${String(r.name)}`);
+      return { status: 200, body: rows.map((r) => ({ name: r.name, bucket_id: r.bucket_id })) };
+    }
+    const name = objectName(seg.slice(off + 1));
+    if (m === 'GET') {
+      const f = files.get(`${bucket}/${name}`);
+      if (w.role === 'anon' || !f || !(await canSelect(w, bucket, name))) throw storageError(400, 'not_found', 'Object not found');
+      return { status: 200, raw: f.bytes, headers: { 'content-type': f.mime } };
+    }
+    if (m === 'POST' && w.role !== 'anon') return putObject(w, bucket, name, req, raw);
+    throw storageError(400, 'InvalidRequest', 'unsupported storage call');
+  }
+
   async function handle(req: IncomingMessage): Promise<Result> {
     const url = new URL(req.url ?? '/', 'http://local');
     const w = who(req);
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
-    const raw = Buffer.concat(chunks).toString('utf8');
+    const buf = Buffer.concat(chunks);
+    if (req.method === 'OPTIONS') return { status: 204 };
+    if (url.pathname.startsWith('/storage/v1/')) return storage(req, w, url, buf);
+    const raw = buf.toString('utf8');
     const body: unknown = raw ? JSON.parse(raw) : null;
     if (url.pathname === '/auth/v1/user') {
       if (!w.user) return { status: 401, body: { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' } };
@@ -205,21 +349,35 @@ export async function createFakeSupabase(o: { users: FakeUser[]; serviceKey: str
     return m[1] ? rpc(w, m[2] ?? '', body) : table(req, w, m[2] ?? '', url.searchParams, body);
   }
 
+  /* Browsers call Storage directly (signed uploads and signed photo URLs), like the hosted API allows. */
+  const cors = (req: IncomingMessage): Record<string, string> => ({
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
+    'access-control-allow-headers': String(req.headers['access-control-request-headers'] ?? 'authorization, apikey, content-type, x-upsert, cache-control, x-client-info'),
+    'access-control-max-age': '600',
+  });
   const listener = (req: IncomingMessage, res: ServerResponse) => {
     const w = who(req);
+    const storageCall = (req.url ?? '').startsWith('/storage/v1/');
     handle(req).then((r) => {
-      res.writeHead(r.status, { 'content-type': 'application/json', ...(r.headers ?? {}) });
+      if (r.raw) { res.writeHead(r.status, { ...cors(req), ...(r.headers ?? {}), 'content-length': String(r.raw.length) }); res.end(r.raw); return; }
+      res.writeHead(r.status, { 'content-type': 'application/json', ...cors(req), ...(r.headers ?? {}) });
       res.end(r.body === undefined || r.status === 204 ? '' : JSON.stringify(r.body));
     }, (e: unknown) => {
       const code = e instanceof HttpError ? e.code : (e as { code?: string }).code;
-      const status = e instanceof HttpError ? e.status : pgStatus(code, w.role);
-      res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ code: code ?? 'PGRST000', message: e instanceof Error ? e.message : 'error', details: null, hint: null }));
+      const status = e instanceof HttpError ? e.status : storageCall && code === '42501' ? 403 : pgStatus(code, w.role);
+      res.writeHead(status, { 'content-type': 'application/json', ...cors(req) });
+      const message = e instanceof Error ? e.message : 'error';
+      res.end(JSON.stringify(storageCall
+        ? { statusCode: String(status), error: code === '42501' ? 'Unauthorized' : code ?? 'error', message: code === '42501' ? 'new row violates row-level security policy' : message }
+        : { code: code ?? 'PGRST000', message, details: null, hint: null }));
     });
   };
 
   return {
     db,
+    /** Stored file names (test helper). */
+    storedFiles: () => [...files.keys()],
     listen: (port: number, host = '127.0.0.1') => new Promise<Server>((resolve) => { const s = createServer(listener); s.listen(port, host, () => resolve(s)); }),
     close: () => db.close(),
   };

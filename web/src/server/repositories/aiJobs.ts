@@ -84,3 +84,12 @@ export async function latestAiJob(db: Db, userId: string, projectId: string, kin
   const row = (data as AiJobRow[] | null)?.[0];
   return row ? toView(row) : null;
 }
+
+/** A job's stored input (to check what a finished job was asked), or null. */
+export async function getAiJobInput(db: Db, userId: string, jobId: string): Promise<unknown> {
+  const id = Uuid.safeParse(jobId);
+  if (!id.success) throw new RepoError('not_found');
+  const { data, error } = await db.from('ai_jobs').select('input').eq('user_id', Uuid.parse(userId)).eq('id', id.data).maybeSingle();
+  if (error) throw fromPostgrest(error);
+  return (data as { input?: unknown } | null)?.input ?? null;
+}

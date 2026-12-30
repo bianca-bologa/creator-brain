@@ -1,5 +1,6 @@
-import { ComingSoon } from '../ComingSoon';
+import { redirect } from 'next/navigation';
 
+/* The Create tab opens the new-content flow. */
 export default function Page() {
-  return <ComingSoon titleKey="common.createContent" />;
+  redirect('/studio/new');
 }

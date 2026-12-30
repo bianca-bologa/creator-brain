@@ -197,6 +197,60 @@ describe('ai_jobs', () => {
   });
 });
 
+describe('content studio (step 4 migration)', () => {
+  const media = (q: PGlite, content: string, n: number) =>
+    q.query(`insert into media_assets (content_project_id, storage_path, mime_type, byte_size, position) values ($1, $2, 'image/jpeg', 10, $3)`,
+      [content, `${A}/${projectA}/${content}/m${n}.jpg`, n]);
+  const doneJob = async (content: string, result: unknown) => {
+    const job = await as(db, A, (q) => one<{ id: string }>(q, `insert into ai_jobs (kind, project_id, content_project_id, input) values ('generate', $1, $2, '{}') returning id`, [projectA, content]));
+    await as(db, 'service', (q) => q.query(`update ai_jobs set status = 'done', result = $2 where id = $1`, [job.id, JSON.stringify(result)]));
+    return job.id;
+  };
+
+  it('caps a post at 10 media files', async () => {
+    const c = (await as(db, A, (q) => one<{ id: string }>(q, `insert into content_projects (project_id) values ($1) returning id`, [projectA]))).id;
+    await as(db, A, async (q) => { for (let n = 0; n < 10; n++) await media(q, c, n); });
+    await expect(as(db, A, (q) => media(q, c, 10))).rejects.toThrow(/too many media files/);
+  });
+
+  it('pins preview paths to the owner\'s folder', async () => {
+    await expect(as(db, A, (q) => q.query(
+      `insert into media_assets (content_project_id, storage_path, preview_path, mime_type, byte_size) values ($1, $2, $3, 'image/jpeg', 10)`,
+      [contentA, `${A}/${projectA}/${contentA}/p.jpg`, `${B}/${projectA}/${contentA}/p.preview.jpg`]))).rejects.toThrow(/media_assets_preview_owner/);
+  });
+
+  it('a post can only point at its owner\'s jobs', async () => {
+    const projectB = (await as(db, B, (q) => one<{ id: string }>(q, `insert into projects (name) values ('B') returning id`))).id;
+    const jobB = (await as(db, B, (q) => one<{ id: string }>(q, `insert into ai_jobs (kind, project_id, input) values ('angles', $1, '{}') returning id`, [projectB]))).id;
+    await expect(as(db, A, (q) => q.query(`update content_projects set angles_job_id = $1 where id = $2`, [jobB, contentA]))).rejects.toThrow(/foreign key/);
+    await as(db, B, (q) => q.query(`delete from projects where id = $1`, [projectB]));
+  });
+
+  it('apply_generate_job: owner only, idempotent, photos must belong to the post', async () => {
+    const c = (await as(db, A, (q) => one<{ id: string }>(q, `insert into content_projects (project_id) values ($1) returning id`, [projectA]))).id;
+    const m = (await as(db, A, (q) => one<{ id: string }>(q, `insert into media_assets (content_project_id, storage_path, mime_type, byte_size) values ($1, $2, 'image/jpeg', 10) returning id`,
+      [c, `${A}/${projectA}/${c}/one.jpg`]))).id;
+    const data = (mediaId: string) => ({ mode: 'mock', model: null, lang: 'ro', data: {
+      hooks: [{ text: 'Ora 6', type: 'story', why: '' }, { text: 'Alta', type: 'curiosity', why: '' }],
+      slides: [{ mediaId, role: 'hook', heading: '*Ora* 6', body: '' }],
+      captions: [{ kind: 'short', text: 's' }, { kind: 'story', text: 'p' }, { kind: 'community', text: 'c' }],
+      ctas: [{ type: 'question', text: 'q' }], hashtags: ['#inot', '#dimineata'], keywords: ['inot'] } });
+    const job = await doneJob(c, data(m));
+    await expect(as(db, null, (q) => q.query(`select public.apply_generate_job($1, $2)`, [c, job]))).rejects.toThrow(/permission denied/);
+    await expect(as(db, B, (q) => q.query(`select public.apply_generate_job($1, $2)`, [c, job]))).rejects.toThrow(/content not found/);
+    for (let k = 0; k < 2; k++) await as(db, A, (q) => q.query(`select public.apply_generate_job($1, $2)`, [c, job]));
+    const counts = await as(db, A, (q) => one<Record<string, unknown>>(q, `select
+      (select count(*)::int from hooks where content_project_id = $1) h, (select count(*)::int from slides where content_project_id = $1) s,
+      (select heading from slides where content_project_id = $1) heading, (select text from captions where content_project_id = $1 and selected) cap,
+      (select hashtags from content_projects where id = $1) tags, (select status from content_projects where id = $1) status`, [c]));
+    expect(counts).toEqual({ h: 2, s: 1, heading: '*Ora* 6', cap: 'p', tags: '#inot #dimineata', status: 'ready' });
+    /* A result whose slide points at another post's photo is refused. */
+    const foreign = (await as(db, A, (q) => one<{ id: string }>(q, `select id from media_assets where content_project_id <> $1 limit 1`, [c]))).id;
+    const bad = await doneJob(c, data(foreign));
+    await expect(as(db, A, (q) => q.query(`select public.apply_generate_job($1, $2)`, [c, bad]))).rejects.toThrow(/not part of this post/);
+  });
+});
+
 describe('cascade', () => {
   it('deleting a project removes all its rows', async () => {
     await as(db, A, (q) => q.query(`delete from projects where id = $1`, [projectA]));

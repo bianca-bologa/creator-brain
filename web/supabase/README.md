@@ -9,6 +9,8 @@ Migrations in `migrations/`, applied in file-name order:
 | `20261230120200_storage.sql` | Private `media` bucket and its policies |
 | `20261230120300_ai_jobs.sql` | AI job queue, worker liveness, worker-only functions |
 | `20261231090000_onboarding_strategy.sql` | `strategies.ai_job_id` (the job a version came from; unique, so a job is applied once) and `projects.followups_job_id` (the applied follow-up job), both with owner-scoped composite foreign keys to `ai_jobs` (`on delete set null`); index `ai_jobs (project_id, kind, created_at desc)` |
+| `20261231120000_looks.sql` | Looks: `style` and `parts` JSONB, `template_id`, at most 50 per project, `projects.default_look_id` must be a look of the same project (triggers) |
+| `20261231150000_content_studio.sql` | Content Studio: `content_projects.analysis_job_id` / `angles_job_id` / `generate_job_id` (which job each part came from, owner-scoped composite foreign keys to `ai_jobs`, `on delete set null`), `media_assets.preview_path` (must start with the owner's id, unique), at most 10 media files per post (trigger, locks the post), index `ai_jobs (content_project_id, kind, created_at desc)`, and `apply_generate_job(post, job)`: SECURITY INVOKER, reads the finished job's result itself (the caller cannot inject content), refuses slides that point at photos of another post, idempotent and never applies an older job over a newer one |
 
 They are written to be safe to run again (`if not exists`, `create or replace`, `drop policy if exists`). `web/tests/unit/db/rls.test.ts` runs them twice on real Postgres (PGlite) against a stand-in for Supabase's `auth` and `storage` schemas, and checks every rule below as the `anon`, `authenticated` and `service_role` roles.
 

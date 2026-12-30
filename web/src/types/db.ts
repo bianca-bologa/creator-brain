@@ -75,6 +75,10 @@ export type ContentProjectRow = Owned & {
   lang: Lang;
   generated_at: string | null;
   exported_at: string | null;
+  /** The jobs whose results are in this post (each applied once; see the content studio migration). */
+  analysis_job_id: string | null;
+  angles_job_id: string | null;
+  generate_job_id: string | null;
 };
 
 export type MediaAssetRow = Owned & {
@@ -88,6 +92,8 @@ export type MediaAssetRow = Owned & {
   position: number;
   original_name: string;
   analysis: Json | null;
+  /** Small JPEG made by the browser (orientation applied); the AI and thumbnails use it. The original is untouched. */
+  preview_path: string | null;
 };
 
 export type SlideRow = Owned & {
@@ -153,6 +159,7 @@ export type Database = {
     Views: { [_ in never]: never };
     Functions: {
       approve_strategy: { Args: { p_strategy_id: string }; Returns: StrategyRow };
+      apply_generate_job: { Args: { p_content_id: string; p_job_id: string }; Returns: ContentProjectRow };
       claim_ai_job: { Args: { p_worker: string; p_stale_after_seconds?: number }; Returns: AiJobRow[] };
       complete_ai_job: { Args: { p_id: string; p_worker: string; p_result: Json }; Returns: boolean };
       fail_ai_job: { Args: { p_id: string; p_worker: string; p_error: string; p_retry_after_seconds?: number | null }; Returns: string | null };
