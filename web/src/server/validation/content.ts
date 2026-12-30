@@ -1,8 +1,11 @@
-/* Input validation for the Content Studio: posts, story, uploads, the angle choice and edits of generated text.
+/* Input validation for the Content Studio: posts, story, uploads, the angle choice, edits of generated text and the
+   editor's per-slide style.
    Every server action and /api/v1 handler goes through these, so a native app gets the same rules. */
 import { z } from 'zod';
 import { FORMATS } from '@/shared/ai/schemas';
 import { IMAGE_TYPES, MAX_FILE_BYTES, MAX_MEDIA, STORY_FIELDS, STORY_LIMITS, VIDEO_TYPES, type StoryField } from '@/lib/content';
+import { OFFSET_RANGE, type SlideOverrides } from '@/lib/editor';
+import { LookStyleSchema } from '@/lib/looks/schema';
 import { Uuid, line, paragraph } from './common';
 
 export const ContentFormat = z.enum(FORMATS);
@@ -55,6 +58,27 @@ export const GenerateRun = z.object({
   lookId: Uuid.nullable().default(null),
 }).strict();
 
+/** A slide's own style changes (slides.style): any subset of a look's style, plus the fine vertical shift. Strict:
+   unknown keys are refused, every value must be in range (fonts from the library, colours as #rrggbb). */
+export const SlideStyle = z.object({
+  ...LookStyleSchema.shape,
+  offsetY: z.number().finite().min(OFFSET_RANGE.min).max(OFFSET_RANGE.max),
+}).partial().strict();
+
+const SLIDE_SHAPE = SlideStyle.shape;
+/** Reads stored slide overrides leniently: valid keys are kept, anything else is dropped (older versions still open). */
+export function parseSlideStyle(v: unknown): SlideOverrides {
+  const src = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const out: Record<string, unknown> = {};
+  for (const [k, val] of Object.entries(src)) {
+    const field = (SLIDE_SHAPE as Record<string, z.ZodType>)[k];
+    if (!field) continue;
+    const r = field.safeParse(val);
+    if (r.success && r.data !== undefined) out[k] = r.data;
+  }
+  return out as SlideOverrides;
+}
+
 const text = (max: number) => paragraph(max);
 /** One edit on the generated content screen. Hooks are one line (line breaks become spaces). */
 export const GeneratedEdit = z.discriminatedUnion('kind', [
@@ -66,5 +90,9 @@ export const GeneratedEdit = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ctaSelect'), id: Uuid }).strict(),
   z.object({ kind: z.literal('ctaToLast') }).strict(),
   z.object({ kind: z.literal('tags'), keywords: line(1000), hashtags: line(1000) }).strict(),
+  /* Editor: a slide's own style changes (the whole set; {} resets the slide to the look). */
+  z.object({ kind: z.literal('slideStyle'), id: Uuid, style: SlideStyle }).strict(),
+  /* Editor: "apply this slide's style to all slides". */
+  z.object({ kind: z.literal('styleToAll'), id: Uuid }).strict(),
 ]);
 export type GeneratedEdit = z.infer<typeof GeneratedEdit>;

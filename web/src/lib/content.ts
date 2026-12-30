@@ -101,9 +101,10 @@ export type Step = (typeof STEPS)[number];
 
 export type ResumeInfo = { id: string; hasStory: boolean; hasAngle: boolean; generated: boolean; mediaCount: number };
 
-/** Where "Continue" opens a post (prototype resumeHref). The editor is step 5; until then generated posts open their content. */
+/** Where "Continue" opens a post (prototype resumeHref): generated posts (also exported ones) open the editor, where
+   every slide is still editable; earlier posts open the first step that is not done. */
 export function resumeHref(c: ResumeInfo): string {
-  if (c.generated) return `/studio/${c.id}/content`;
+  if (c.generated) return `/studio/${c.id}/editor`;
   if (c.hasAngle) return `/studio/${c.id}/content`;
   if (c.hasStory) return `/studio/${c.id}/angles`;
   if (c.mediaCount > 0) return `/studio/${c.id}/story`;
@@ -112,7 +113,7 @@ export function resumeHref(c: ResumeInfo): string {
 
 /** Which steps can be opened from the step bar. */
 export function reachableSteps(c: Omit<ResumeInfo, 'id'>): Record<Step, boolean> {
-  return { media: true, story: c.mediaCount > 0 || c.hasStory, angles: c.hasStory, content: c.hasAngle || c.generated, editor: c.generated, preview: false, export: false };
+  return { media: true, story: c.mediaCount > 0 || c.hasStory, angles: c.hasStory, content: c.hasAngle || c.generated, editor: c.generated, preview: c.generated, export: c.generated };
 }
 
 export const stepHref = (id: string, s: Step) => `/studio/${id}/${s}`;

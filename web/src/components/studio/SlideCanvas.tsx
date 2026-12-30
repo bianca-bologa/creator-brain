@@ -1,7 +1,7 @@
 'use client';
 /* One slide drawn with the shared renderer (src/lib/render): the creator's photo, untouched, then the look's text.
    Photos load from short-lived signed Storage URLs with CORS (crossOrigin="anonymous"), so the canvas stays readable
-   for the legibility check and, in step 5, for export. The browser applies the photo's EXIF orientation. Videos are
+   for the legibility check. (Exports draw the original photo again at full size: src/lib/render/export.ts.) The browser applies the photo's EXIF orientation. Videos are
    drawn as a dimmed frame with a label. Shows a soft placeholder until drawn. */
 import { useEffect, useRef, useState } from 'react';
 import type { LookStyle } from '@/lib/looks/style';
@@ -27,7 +27,7 @@ export function loadPhoto(src: string): Promise<HTMLImageElement | null> {
 }
 
 export function SlideCanvas({ src, style, heading = '', body = '', width, height, placeholder, className = '' }: {
-  src: string | null; style: LookStyle; heading?: string; body?: string; width: number; height: number;
+  src: string | null; style: LookStyle & { offsetY?: number }; heading?: string; body?: string; width: number; height: number;
   /** Draw a dimmed frame with this label instead of text (videos). */
   placeholder?: string; className?: string;
 }) {
@@ -36,7 +36,7 @@ export function SlideCanvas({ src, style, heading = '', body = '', width, height
   const key = JSON.stringify(style);
   useEffect(() => {
     let live = true;
-    const s = JSON.parse(key) as LookStyle;
+    const s = JSON.parse(key) as LookStyle & { offsetY?: number };
     void Promise.all([fontsReady(s), src ? loadPhoto(src) : Promise.resolve(null)]).then(([, img]) => {
       const cv = ref.current;
       if (!live || !cv) return;

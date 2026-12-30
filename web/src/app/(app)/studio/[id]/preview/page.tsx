@@ -1,26 +1,18 @@
-/* /studio/[id]/preview: built in step 5 (editor, preview and export). Keeps the step links working today. */
-import Link from 'next/link';
-import { FlowSteps } from '@/components/studio/FlowSteps';
+/* /studio/[id]/preview (prd.md section 6): see components/studio/PreviewView.tsx. */
+import type { Metadata } from 'next';
+import { PreviewView } from '@/components/studio/PreviewView';
 import { translator } from '@/i18n';
 import { requireUser } from '@/server/auth/session';
 import { getLocale } from '@/server/preferences';
-import { loadPost, resumeInfoOf } from '@/server/services/content';
-import { notFoundOnMissing } from '../post';
+import { slideIndex, slidesData } from '../slidesData';
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await getLocale())('pv.title') };
+}
+
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireUser();
-  const [{ id }, locale] = await Promise.all([params, getLocale()]);
-  const L = translator(locale);
-  const { content, media } = await loadPost(ctx, id).catch(notFoundOnMissing);
-  return (
-    <div className="page">
-      <FlowSteps L={L} post={resumeInfoOf(content, media.length)} current="preview" />
-      <div className="empty">
-        <div className="empty-art" aria-hidden="true" />
-        <h1 className="h2">{L('soon.title')}</h1>
-        <p className="muted">{L('soon.editor')}</p>
-        <Link className="btn primary" href={`/studio/${content.id}/content`}>{L('soon.backContent')}</Link>
-      </div>
-    </div>
-  );
+  const [{ id }, sp, locale] = await Promise.all([params, searchParams, getLocale()]);
+  const data = await slidesData(ctx, id);
+  return <PreviewView key={data.post.id} locale={locale} data={data} start={slideIndex(sp.slide, data.slides.length)} />;
 }

@@ -149,3 +149,30 @@ describe('step 2 project and job queries', () => {
     expect(opsOf(calls[1], 'eq')).toEqual([['user_id', U], ['id', P]]);
   });
 });
+
+describe('editor and export repository functions', () => {
+  const C = '44444444-4444-4444-8444-444444444444';
+  const S = '55555555-5555-4555-8555-555555555555';
+  it('saves a slide style only after strict validation, filtered on user, post and slide', async () => {
+    const { updateSlideStyle } = await import('@/server/repositories/content');
+    const { db, calls } = mockDb({ slides: ok([{ id: S }]) });
+    await updateSlideStyle(db, U, C, S, { headSize: 100, colorText: '#AABBCC' });
+    expect(opsOf(calls[0], 'update')[0]?.[0]).toEqual({ style: { headSize: 100, colorText: '#aabbcc' } });
+    expect(opsOf(calls[0], 'eq')).toEqual([['user_id', U], ['content_project_id', C], ['id', S]]);
+    await expect(updateSlideStyle(db, U, C, S, { evil: 1 } as never)).rejects.toBeInstanceOf(ZodError);
+    expect(calls).toHaveLength(1);
+    const none = mockDb({ slides: ok([]) });
+    await expect(updateSlideStyle(none.db, U, C, S, {})).rejects.toMatchObject({ code: 'not_found' });
+  });
+  it('marks a post exported with a timestamp, filtered on the user', async () => {
+    const { markExported } = await import('@/server/repositories/content');
+    const at = new Date('2027-01-02T08:00:00Z');
+    const row = { id: C, project_id: P, title: '', format: 'ig-carousel', status: 'exported', story: {}, angles: [], chosen_angle: null, look_id: null, hashtags: '', keywords: '', lang: 'ro', generated_at: null, exported_at: at.toISOString(), created_at: '', updated_at: '' };
+    const { db, calls } = mockDb({ content_projects: ok(row) });
+    const v = await markExported(db, U, C, at);
+    expect(v).toMatchObject({ status: 'exported', exportedAt: at.toISOString() });
+    expect(opsOf(calls[0], 'update')[0]?.[0]).toEqual({ status: 'exported', exported_at: at.toISOString() });
+    expect(opsOf(calls[0], 'eq')).toEqual([['user_id', U], ['id', C]]);
+    await expect(markExported(db, U, 'nope')).rejects.toMatchObject({ code: 'not_found' });
+  });
+});

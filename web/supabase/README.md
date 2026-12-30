@@ -21,9 +21,9 @@ They are written to be safe to run again (`if not exists`, `create or replace`, 
 | `projects` | social account or brand | Project info as columns. The creator profile, audience and objectives are JSONB (`profile`, `audience`, `objectives`): 1:1, mostly optional free text, validated by zod in `src/server/validation/project.ts`, so three extra tables would add joins and no integrity. Plus `followups`, `onboarding_step`, `onboarded`, `default_look_id`. |
 | `strategies` | strategy version | `version` (unique per project), `status` draft / approved / archived (at most one draft and one approved per project), `sections` JSONB (the 14 sections with said / hypothesis), `lang`, `source`, `model`. `approve_strategy(id)` archives the previous approved version and approves this one in one transaction. |
 | `looks` | saved design system ("Look") | `style` JSONB (fonts, weights, sizes, colours, highlight, text background, shadow, position, margins…), `parts` (pairing / palette / text style ids), `template_id`. Starter templates are code, not rows. At most 50 per project (trigger); `projects.default_look_id` must be a look of the same project (trigger). |
-| `content_projects` | post | `format`, `status` draft / ready / exported, `story` JSONB, proposed `angles`, `chosen_angle`, `look_id`, `hashtags`, `keywords`, `lang`. |
+| `content_projects` | post | `format`, `status` draft / ready / exported, `exported_at` (last export), `story` JSONB, proposed `angles`, `chosen_angle`, `look_id`, `hashtags`, `keywords`, `lang`. |
 | `media_assets` | uploaded original | `storage_path` (must start with the owner's id), type, size, dimensions, `position`, `analysis` JSONB. Originals are never modified. |
-| `slides` | slide | `media_asset_id`, `position`, narrative `role`, `heading`, `body`, per-slide `style` overrides, `notes`, `lang`. |
+| `slides` | slide | `media_asset_id`, `position`, narrative `role`, `heading`, `body`, per-slide `style` overrides (only what differs from the post's look, plus `offsetY`, the fine vertical shift; validated strictly by the app, read leniently), `notes`, `lang`. |
 | `hooks`, `captions`, `ctas` | generated option | Text plus `lang`; `selected` (at most one per post). |
 | `ai_jobs` | AI request | See below. |
 | `ai_workers` | worker machine | Heartbeat only (`last_seen_at`), no user data. |
@@ -48,7 +48,7 @@ Every table has `id`, `user_id`, `created_at`, `updated_at`. The calendar and an
 
 ## Storage
 
-The `media` bucket is **private**, with a 25 MB limit per file and an image and video MIME allowlist. Policies on `storage.objects` let an authenticated user read, write and delete only objects whose first path segment is their own `auth.uid()`. The app shows photos through short-lived signed URLs.
+The `media` bucket is **private**, with a 25 MB limit per file and an image and video MIME allowlist. Policies on `storage.objects` let an authenticated user read, write and delete only objects whose first path segment is their own `auth.uid()`. The app shows photos through short-lived signed URLs. Exports are made in the browser from signed URLs of the originals and are never stored: the bucket only ever holds what was uploaded. Drawing on a canvas needs Storage's CORS header, which hosted Supabase sends by default (see "Storage CORS" in `web/README.md`).
 
 ## Applying
 

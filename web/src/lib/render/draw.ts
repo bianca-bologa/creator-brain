@@ -20,6 +20,16 @@ export function context2d(canvas: HTMLCanvasElement): Ctx | null {
   return canvas.getContext('2d', { willReadFrequently: true });
 }
 
+/**
+ * True when the canvas can no longer be read back: a photo was drawn from another origin without CORS approval
+ * ("tainted"). Then the legibility check cannot measure the photo and an export would fail, so the screens say so.
+ */
+export function isTainted(canvas: HTMLCanvasElement): boolean {
+  const ctx = context2d(canvas);
+  if (!ctx) return false;
+  try { ctx.getImageData(0, 0, 1, 1); return false; } catch { return true; }
+}
+
 function cover(ctx: Ctx, img: Photo | null, w: number, h: number) {
   if (!img || !img.width || !img.height) {
     const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#3a3a44'); g.addColorStop(1, '#16161c');
@@ -45,11 +55,11 @@ function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
 const setLetterSpacing = (ctx: Ctx, px: number) => { if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${px}px`; };
 
 /** Draws one slide on the canvas. `style` is completed with the defaults. */
-export function drawSlide(canvas: HTMLCanvasElement, img: Photo | null, slide: Slide, style: Partial<LookStyle>, opts: DrawOptions = {}): { notes: RenderNote[] } {
+export function drawSlide(canvas: HTMLCanvasElement, img: Photo | null, slide: Slide, style: Partial<LookStyle> & { offsetY?: number }, opts: DrawOptions = {}): { notes: RenderNote[] } {
   const ctx = context2d(canvas);
   const notes: RenderNote[] = [];
   if (!ctx) return { notes };
-  const s: LookStyle = { ...DEFAULT_STYLE, ...style };
+  const s: LookStyle & { offsetY?: number } = { ...DEFAULT_STYLE, ...style };
   const w = canvas.width, h = canvas.height;
   ctx.save();
   ctx.clearRect(0, 0, w, h);

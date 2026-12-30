@@ -6,13 +6,14 @@ import 'server-only';
 import { strategySummary } from '@/lib/strategy';
 import { AnglesResult, ImageAnalysisResult, type JobInput, type Lang, type MediaRef } from '@/shared/ai/schemas';
 import { isImageType, mediaChanged as mediaChangedFn, normaliseHashtags } from '@/lib/content';
+import { applyToAll } from '@/lib/editor';
 import { AI } from '../ai';
 import type { AuthedContext } from '../auth/session';
 import { getAiJobInput, type AiJobView } from '../repositories/aiJobs';
 import { RepoError } from '../repositories/errors';
 import { getProject } from '../repositories/projects';
 import {
-  applyGenerateJob, getContent, latestContentJob, listContent, listGenerated, listMedia, selectOption, setMediaAnalysis, updateContent, updateSlideText, updateText,
+  applyGenerateJob, getContent, latestContentJob, listContent, listGenerated, listMedia, selectOption, setMediaAnalysis, updateContent, updateSlideStyle, updateSlideText, updateText,
   type Angle, type ContentView, type Generated, type MediaView,
 } from '../repositories/content';
 import { AnglesRun, GenerateRun, GeneratedEdit } from '../validation/content';
@@ -217,7 +218,7 @@ export async function loadGenerated(ctx: AuthedContext, contentId: string): Prom
   };
 }
 
-/** One edit from the generated content screen. Selecting or editing the selected hook also updates slide 1. */
+/** One edit from the generated content screen or the editor. Selecting or editing the selected hook also updates slide 1. */
 export async function editGenerated(ctx: AuthedContext, contentId: string, input: unknown): Promise<void> {
   const e = GeneratedEdit.parse(input);
   const c = await getContent(ctx.db, ctx.user.id, contentId);
@@ -253,6 +254,15 @@ export async function editGenerated(ctx: AuthedContext, contentId: string, input
       return updateSlideText(ctx.db, uid, c.id, last.id, { heading: cta.text.slice(0, 600) });
     }
     case 'tags': { await updateContent(ctx.db, uid, c.id, { keywords: e.keywords.trim(), hashtags: normaliseHashtags(e.hashtags) }); return; }
+    case 'slideStyle': return updateSlideStyle(ctx.db, uid, c.id, e.id, e.style);
+    case 'styleToAll': {
+      /* Reads the source slide's stored changes (the screen saves them first), so the result matches what is saved. */
+      const g = await listGenerated(ctx.db, uid, c.id);
+      if (!g.slides.some((s) => s.id === e.id)) throw new RepoError('not_found');
+      const next = applyToAll(g.slides, e.id);
+      await Promise.all(next.map((s, i) => (JSON.stringify(s.style) === JSON.stringify(g.slides[i]!.style) ? null : updateSlideStyle(ctx.db, uid, c.id, s.id, s.style))));
+      return;
+    }
   }
 }
 

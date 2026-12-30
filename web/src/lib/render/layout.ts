@@ -43,7 +43,9 @@ export type Block = {
   /** True when the text does not fit on the slide. */ tooLong: boolean;
 };
 
-export function placeBlock(m: Metrics, s: Pick<LookStyle, 'position' | 'align' | 'gap'>, head: Line[], body: Line[]): Block {
+/** Where the text block sits: the preset (top / middle / bottom), then the slide's fine shift (offsetY, percent of the
+   height), kept on the slide. "Too long" is judged at the preset, so a shift never reports text as too long. */
+export function placeBlock(m: Metrics, s: Pick<LookStyle, 'position' | 'align' | 'gap'> & { offsetY?: number }, head: Line[], body: Line[]): Block {
   const gap = head.length && body.length ? s.gap * m.k : 0;
   const blockH = head.length * (m.headLH + m.bandGap) + gap + body.length * (m.bodyLH + m.bandGap);
   const blockW = Math.max(0, ...head.map((l) => l.width), ...body.map((l) => l.width));
@@ -53,6 +55,8 @@ export function placeBlock(m: Metrics, s: Pick<LookStyle, 'position' | 'align' |
   else y0 = m.h - m.margin - m.safeBottom - m.pad - blockH;
   const boxX = s.align === 'center' ? (m.w - blockW) / 2 - m.pad : s.align === 'right' ? m.w - m.margin - blockW - 2 * m.pad : m.margin;
   const tooLong = y0 < (s.position === 'top' ? 0 : m.margin * 0.3) || y0 + blockH > m.h;
+  const off = Number.isFinite(s.offsetY) ? (s.offsetY as number) : 0;
+  if (off && !tooLong) y0 = Math.min(m.h - blockH - m.pad, Math.max(m.pad, y0 + (off / 100) * m.h));
   return { y0, blockH, blockW, gap, boxX, tooLong };
 }
 

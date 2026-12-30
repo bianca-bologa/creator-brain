@@ -1,7 +1,7 @@
 'use client';
 /* New content, step 4 (prototype Views.content): the generated hooks, one slide per photo, captions, calls to action,
    keywords and hashtags. Everything is editable and autosaves. Slide thumbnails use the post's look and the same
-   renderer as the editor and export (step 5). While the AI is writing, the page shows the job and reloads when done. */
+   renderer as the editor and export, with each slide's own style changes. While the AI is writing, the page shows the job and reloads when done. */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -10,6 +10,7 @@ import { AiJobStatus } from '@/components/AiJobStatus';
 import { translator } from '@/i18n';
 import { LOCALE_META, type Locale } from '@/i18n/config';
 import { format as formatOf, type ResumeInfo } from '@/lib/content';
+import { effectiveStyle } from '@/lib/editor';
 import { jobLabels } from '@/lib/jobLabels';
 import type { LookStyle } from '@/lib/looks/style';
 import type { Generated, GeneratedEditInput } from '@/lib/contentViews';
@@ -172,7 +173,7 @@ export function GeneratedView({ locale, data }: { locale: Locale; data: Generate
                 const photo = s.mediaId ? data.photos[s.mediaId] : undefined;
                 return (
                   <li key={s.id} className="slide-row">
-                    <SlideThumb src={photo?.url ?? null} style={data.look.style} heading={s.heading} body={s.body} w={THUMB_W} h={thumbH} />
+                    <SlideThumb src={photo?.url ?? null} style={effectiveStyle(data.look.style, s.style)} heading={s.heading} body={s.body} w={THUMB_W} h={thumbH} />
                     <div className="slide-fields">
                       <span className="small"><strong>{L('common.slideN', { i: i + 1 })}</strong> · <span className="muted">{roleLabel(L, s.role)}</span></span>
                       <AutoGrow value={s.heading} maxLength={600} aria-label={L('gen.slideHeading', { i: i + 1 })} onValue={(v) => editSlide(s.id, v, s.body)} />
@@ -247,7 +248,7 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /** A slide thumbnail; redrawn after a short pause while typing, not on every key. */
-function SlideThumb({ src, style, heading, body, w, h }: { src: string | null; style: LookStyle; heading: string; body: string; w: number; h: number }) {
+function SlideThumb({ src, style, heading, body, w, h }: { src: string | null; style: LookStyle & { offsetY?: number }; heading: string; body: string; w: number; h: number }) {
   const shown = useDebounced({ heading, body }, 400);
   return <div className="slide-thumb"><SlideCanvas src={src} style={style} heading={shown.heading} body={shown.body} width={w} height={h} /></div>;
 }
