@@ -1,0 +1,15 @@
+# Hosted project settings pushed with `supabase config push` (only what is declared here changes).
+project_id = "creator-brain"
+
+[auth]
+site_url = "https://creator-brain-brown.vercel.app"
+additional_redirect_urls = [
+  "https://creator-brain-brown.vercel.app/auth/callback**",
+  "http://localhost:3000/auth/callback**",
+]
+# Only users created by the owner can sign in (the app's ALLOWED_EMAILS is the second lock).
+enable_signup = false
+
+[auth.email.template.magic_link]
+subject = "Linkul tau pentru Creator Brain / Your Creator Brain sign-in link"
+content_path = "./supabase/templates/magic_link.html"

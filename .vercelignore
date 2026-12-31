@@ -1,0 +1,11 @@
+# Files the Vercel CLI must never upload
+.env*
+!**/.env.example
+**/.env*
+!**/.env.example
+worker/
+prototype/
+**/test-results/
+**/.next/
+**/node_modules/
+*.tsbuildinfo

@@ -14,6 +14,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // The build type-checks only the app; tests (some import ../worker) are checked by `npm run typecheck`.
+  typescript: { tsconfigPath: 'tsconfig.build.json' },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
