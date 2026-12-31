@@ -10,6 +10,4 @@ additional_redirect_urls = [
 # Only users created by the owner can sign in (the app's ALLOWED_EMAILS is the second lock).
 enable_signup = false
 
-[auth.email.template.magic_link]
-subject = "Linkul tau pentru Creator Brain / Your Creator Brain sign-in link"
-content_path = "./supabase/templates/magic_link.html"
+# The magic-link email template needs a custom SMTP sender on the free plan (see templates/magic_link.html).
