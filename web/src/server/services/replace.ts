@@ -98,6 +98,8 @@ export async function confirmReplace(ctx: AuthedContext, contentId: string, inpu
   const v = await verifyUpload(ctx, content, upload);
   const uid = ctx.user.id;
   const dropNew = () => removeObjects(ctx.db, [v.storagePath, v.previewPath ?? '']).catch(() => undefined);
+  /* A racing second confirm of the same upload fails its insert on the id; the first one recorded the file, so keep it. */
+  const recorded = async () => (await listMedia(ctx.db, uid, content.id)).some((m) => m.id === v.mediaId);
   const row = (position: number) => ({
     id: v.mediaId, contentId: content.id, kind: 'image' as const, mimeType: upload.type, byteSize: v.byteSize,
     width: upload.width, height: upload.height, position, name: upload.name, storagePath: v.storagePath, previewPath: v.previewPath,
@@ -105,14 +107,20 @@ export async function confirmReplace(ctx: AuthedContext, contentId: string, inpu
 
   if (plan.mode === 'add') {
     if (media.length >= MAX_MEDIA) { await dropNew(); throw new RepoError('limit'); }
-    try { await insertMedia(ctx.db, uid, row(media.reduce((m, x) => Math.max(m, x.position + 1), 0))); } catch (e) { await dropNew(); throw e; }
+    try { await insertMedia(ctx.db, uid, row(media.reduce((m, x) => Math.max(m, x.position + 1), 0))); } catch (e) {
+      if (await recorded()) return photoState(ctx, content.id);
+      await dropNew(); throw e;
+    }
     await setSlidesMedia(ctx.db, uid, content.id, [plan.slideId], v.mediaId);
     return photoState(ctx, content.id);
   }
 
   const { old, slideIds } = plan;
   if (media.length < MAX_MEDIA) {
-    try { await insertMedia(ctx.db, uid, row(old.position)); } catch (e) { await dropNew(); throw e; }
+    try { await insertMedia(ctx.db, uid, row(old.position)); } catch (e) {
+      if (await recorded()) return photoState(ctx, content.id);
+      await dropNew(); throw e;
+    }
     await setSlidesMedia(ctx.db, uid, content.id, slideIds, v.mediaId);
     await deleteMediaRow(ctx.db, uid, content.id, old.id);
   } else {
@@ -121,6 +129,7 @@ export async function confirmReplace(ctx: AuthedContext, contentId: string, inpu
     try {
       await insertMedia(ctx.db, uid, row(old.position));
     } catch (e) {
+      if (await recorded()) return photoState(ctx, content.id);
       await restore(ctx, content.id, old, slideIds);
       await dropNew();
       throw e;

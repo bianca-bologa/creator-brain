@@ -228,6 +228,9 @@ export async function confirmUpload(ctx: AuthedContext, contentId: string, input
       width: f.width, height: f.height, position, name: f.name, storagePath: v.storagePath, previewPath: v.previewPath,
     });
   } catch (e) {
+    /* A racing second confirm of the same upload: the first one recorded it, so keep the file. */
+    const again = (await listMedia(ctx.db, ctx.user.id, content.id)).find((m) => m.id === v.mediaId);
+    if (again) return again;
     /* Over the limit (a second tab uploaded too) or a database error: do not leave an orphan file behind. */
     await removeObjects(ctx.db, [v.storagePath, v.previewPath ?? '']).catch(() => undefined);
     throw e;
