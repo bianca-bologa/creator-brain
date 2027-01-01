@@ -14,13 +14,15 @@ import {
 import { formatNumber, translator, type MessageKey } from '@/i18n';
 import type { Locale } from '@/i18n/config';
 import {
-  FORMATS, MAX_MEDIA, PREVIEW_MAX_BYTES, PREVIEW_MAX_SIDE, checkFiles, isImageType, type FileProblem, type FormatId, type MediaType, type ResumeInfo,
+  FORMATS, MAX_MEDIA, checkFiles, isImageType, type FileProblem, type FormatId, type MediaType, type ResumeInfo,
 } from '@/lib/content';
 import { SCENES, sceneImage } from '@/lib/render';
 import type { MediaItem } from '@/lib/contentViews';
 import { useToast } from '../useToast';
 import { FlowSteps } from './FlowSteps';
 import { formatDesc, formatLabel } from './labels';
+import { UploadProblem, uploadReplacement } from './ReplacePhoto';
+import { makePreview, putFile } from './upload';
 
 type Item = {
   key: string; mediaId: string | null; name: string; kind: 'image' | 'video'; thumb: string | null;
@@ -28,40 +30,6 @@ type Item = {
 };
 
 const fromMedia = (m: MediaItem): Item => ({ key: m.id, mediaId: m.id, name: m.name, kind: m.kind, thumb: m.previewUrl, status: 'done', progress: 1 });
-
-/** A JPEG preview (orientation applied, long side at most PREVIEW_MAX_SIDE) and the photo's displayed size. */
-async function makePreview(file: Blob): Promise<{ blob: Blob; width: number; height: number } | null> {
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const { width, height } = bmp;
-    const k = Math.min(1, PREVIEW_MAX_SIDE / Math.max(width, height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(width * k)); c.height = Math.max(1, Math.round(height * k));
-    c.getContext('2d')?.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close();
-    for (const q of [0.85, 0.7, 0.55]) {
-      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q));
-      if (blob && blob.size <= PREVIEW_MAX_BYTES) return { blob, width, height };
-    }
-    return null;
-  } catch { return null; }
-}
-
-/** PUTs a file to a signed upload URL with progress (fetch cannot report upload progress). */
-function putFile(url: string, body: Blob, type: string, apiKey: string, onProgress?: (p: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open('PUT', url);
-    x.setRequestHeader('content-type', type);
-    x.setRequestHeader('x-upsert', 'false');
-    x.setRequestHeader('cache-control', 'max-age=3600');
-    x.setRequestHeader('apikey', apiKey);
-    if (onProgress) x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
-    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(String(x.status))));
-    x.onerror = () => reject(new Error('network'));
-    x.send(body);
-  });
-}
 
 export function MediaStep({ locale, projectId, post, initialFormat, initialMedia }: {
   locale: Locale; projectId: string; post: ResumeInfo | null; initialFormat: FormatId; initialMedia: MediaItem[];
@@ -179,6 +147,21 @@ export function MediaStep({ locale, projectId, post, initialFormat, initialMedia
     setItems((xs) => xs.filter((x) => x.key !== it.key));
   };
 
+  /* Replace a photo in place: same position; slides showing it get the new one; the old files are removed. */
+  const replace = async (it: Item, file: File | undefined) => {
+    if (!file || !contentId || !it.mediaId || it.status !== 'done') return;
+    patch(it.key, { status: 'uploading', progress: 0 });
+    try {
+      const state = await uploadReplacement(L, contentId, { kind: 'media', mediaId: it.mediaId }, file, (x) => patch(it.key, { progress: x }));
+      const ids = new Set(state.media.map((x) => x.id));
+      setItems((xs) => [...state.media.map(fromMedia), ...xs.filter((x) => x.key !== it.key && x.mediaId !== it.mediaId && !(x.mediaId && ids.has(x.mediaId)))]);
+      show(L('rp.replacedPhoto', { name: file.name }));
+    } catch (e) {
+      patch(it.key, { status: 'done', progress: 1 });
+      show(e instanceof UploadProblem ? e.text : L('rp.err.upload'), true);
+    }
+  };
+
   const chooseFormat = (f: FormatId) => {
     setFormat(f);
     if (contentId) void patchContentAction(contentId, { format: f }).then((r) => { if (!r.ok) show(L('common.notSaved'), true); });
@@ -248,6 +231,13 @@ export function MediaStep({ locale, projectId, post, initialFormat, initialMedia
                   <span className="small ellipsis" title={m.name}>{i + 1}. {m.name}</span>
                   {m.status === 'uploading' ? <progress max={1} value={m.progress} aria-label={L('new.uploading', { name: m.name })} /> : null}
                   {m.status === 'error' ? <span className="field-error small" role="alert">{m.error}</span> : null}
+                  {m.status === 'done' && m.mediaId && contentId ? (
+                    <>
+                      <label className="btn small ghost media-replace" htmlFor={`rep-${m.key}`}>{L('rp.replace')}<span className="sr-only">: {m.name}</span></label>
+                      <input type="file" id={`rep-${m.key}`} accept="image/*" className="sr-only"
+                        onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void replace(m, f); }} />
+                    </>
+                  ) : null}
                   <span className="row gap-s">
                     <button type="button" className="icon-btn" onClick={() => move(i, i - 1)} disabled={i === 0 || m.status !== 'done' || items[i - 1]?.status !== 'done'} aria-label={L('new.earlier', { name: m.name })}>←</button>
                     <button type="button" className="icon-btn" onClick={() => move(i, i + 1)} disabled={i === items.length - 1 || m.status !== 'done' || items[i + 1]?.status !== 'done'} aria-label={L('new.later', { name: m.name })}>→</button>

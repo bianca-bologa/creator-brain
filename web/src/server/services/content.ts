@@ -10,7 +10,7 @@ import { effectiveStyle, type SlideOverrides } from '@/lib/editor';
 import { DEFAULT_STYLE, type LookStyle } from '@/lib/looks/style';
 import {
   MAX_MEDIA, PREVIEW_MAX_BYTES, contentFolder, isImageType, isOwnMediaPath, originalPath, parseStory, previewPath, titleFromStory,
-  type ResumeInfo, type Story,
+  type MediaType, type ResumeInfo, type Story,
 } from '@/lib/content';
 import type { Lang } from '@/types/db';
 import type { AuthedContext } from '../auth/session';
@@ -188,18 +188,16 @@ export async function prepareUploads(ctx: AuthedContext, contentId: string, inpu
   return { tickets, apiKey: supabaseEnv().key };
 }
 
+export type VerifiedUpload = { mediaId: string; storagePath: string; previewPath: string | null; byteSize: number };
+
 /**
- * Records an uploaded file. The paths are derived again from the ids (never taken from the client), and the stored
- * object must exist with the declared type; its stored size is what is recorded. A bad or oversized preview is
- * dropped (the photo still works from the original).
+ * Checks an uploaded file of a post. The paths are derived again from the ids (never taken from the client), and the
+ * stored object must exist with the declared type; its stored size is what counts. A bad or oversized preview is
+ * dropped (the photo still works from the original); a file of the wrong type is removed.
  */
-export async function confirmUpload(ctx: AuthedContext, contentId: string, input: unknown): Promise<MediaView> {
-  const f = UploadConfirm.parse(input);
-  const { content, media } = await loadPost(ctx, contentId);
+export async function verifyUpload(ctx: AuthedContext, content: ContentView, f: { mediaId: string; type: MediaType; preview: boolean }): Promise<VerifiedUpload> {
   const parts = { userId: ctx.user.id, projectId: content.projectId, contentId: content.id, mediaId: Uuid.parse(f.mediaId) };
   const orig = originalPath(parts, f.type);
-  const existing = media.find((m) => m.id === parts.mediaId);
-  if (existing) return existing; // confirmed twice (a retry): same row
   const info = await objectInfo(ctx.db, orig);
   if (!info) throw new RepoError('not_found', 'upload missing');
   if (info.contentType !== f.type) {
@@ -213,15 +211,28 @@ export async function confirmUpload(ctx: AuthedContext, contentId: string, input
     if (pi && pi.contentType === 'image/jpeg' && pi.size <= PREVIEW_MAX_BYTES) prev = pp;
     else if (pi) await removeObjects(ctx.db, [pp]).catch(() => undefined);
   }
+  return { mediaId: parts.mediaId, storagePath: orig, previewPath: prev, byteSize: info.size };
+}
+
+/** Records an uploaded file (checked by verifyUpload) at the end of the post's list. */
+export async function confirmUpload(ctx: AuthedContext, contentId: string, input: unknown): Promise<MediaView> {
+  const f = UploadConfirm.parse(input);
+  const { content, media } = await loadPost(ctx, contentId);
+  const existing = media.find((m) => m.id === f.mediaId);
+  if (existing) return existing; // confirmed twice (a retry): same row
+  const v = await verifyUpload(ctx, content, f);
   const position = media.reduce((m, x) => Math.max(m, x.position + 1), 0);
   try {
     return await insertMedia(ctx.db, ctx.user.id, {
-      id: parts.mediaId, contentId: content.id, kind: isImageType(f.type) ? 'image' : 'video', mimeType: f.type, byteSize: info.size,
-      width: f.width, height: f.height, position, name: f.name, storagePath: orig, previewPath: prev,
+      id: v.mediaId, contentId: content.id, kind: isImageType(f.type) ? 'image' : 'video', mimeType: f.type, byteSize: v.byteSize,
+      width: f.width, height: f.height, position, name: f.name, storagePath: v.storagePath, previewPath: v.previewPath,
     });
   } catch (e) {
+    /* A racing second confirm of the same upload: the first one recorded it, so keep the file. */
+    const again = (await listMedia(ctx.db, ctx.user.id, content.id)).find((m) => m.id === v.mediaId);
+    if (again) return again;
     /* Over the limit (a second tab uploaded too) or a database error: do not leave an orphan file behind. */
-    await removeObjects(ctx.db, [orig, prev ?? '']).catch(() => undefined);
+    await removeObjects(ctx.db, [v.storagePath, v.previewPath ?? '']).catch(() => undefined);
     throw e;
   }
 }

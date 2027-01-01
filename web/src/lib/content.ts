@@ -118,6 +118,24 @@ export function reachableSteps(c: Omit<ResumeInfo, 'id'>): Record<Step, boolean>
 
 export const stepHref = (id: string, s: Step) => `/studio/${id}/${s}`;
 
+export type StepState = 'current' | 'done' | 'open' | 'locked';
+
+/**
+ * How the step bar shows each step: the one being worked on, done (its part of the post exists: photos, story, a
+ * chosen angle, generated content; design, preview and export count once the person has moved past them), open
+ * (can be opened, not done yet) or locked (cannot be opened yet).
+ */
+export function stepStates(c: Omit<ResumeInfo, 'id'>, current: Step): Record<Step, StepState> {
+  const ok = reachableSteps(c);
+  const at = STEPS.indexOf(current);
+  const made: Partial<Record<Step, boolean>> = { media: c.mediaCount > 0, story: c.hasStory, angles: c.hasAngle, content: c.generated };
+  return Object.fromEntries(STEPS.map((s, i) => {
+    if (s === current) return [s, 'current'];
+    const done = made[s] ?? (i < at && ok[s]);
+    return [s, done && ok[s] ? 'done' : ok[s] ? 'open' : 'locked'];
+  })) as Record<Step, StepState>;
+}
+
 /** The job kinds of the content pipeline, in order. */
 export const CONTENT_JOBS: readonly JobKind[] = ['image_analysis', 'angles', 'generate'];
 

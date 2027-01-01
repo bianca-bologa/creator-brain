@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LangSwitch } from '@/components/LangSwitch';
+import { StepList } from '@/components/StepList';
 import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { translator } from '@/i18n';
 import type { Locale } from '@/i18n/config';
@@ -27,19 +28,24 @@ export function ObFrame({ locale, theme, project, step, hasApproved, wide, child
           {editing && step < 6 ? <Link className="btn ghost small" href="/">{L('ob.doneEditing')}</Link> : null}
         </div>
       </header>
-      <ol className="ob-steps" aria-label={L('ob.progress')}>
+      <StepList className="ob-steps" label={L('ob.progress')}>
         {STEP_IDS.map((id, i) => {
           const n = i + 1;
           const can = !!project && n !== step && (n < 6 ? n <= reached : project.onboarded && !hasApproved);
           const cls = n === step ? 'on' : n < step ? 'done' : '';
-          const inner = <><b>{n}</b>{L(`ob.step.${id}`)}{n < step ? <span className="sr-only"> ({L('ob.stepDone')})</span> : null}</>;
+          const inner = (
+            <>
+              <b aria-hidden="true">{n < step ? '✓' : n}</b><span className="ob-label">{L(`ob.step.${id}`)}</span>
+              {n < step ? <span className="sr-only"> ({L('ob.stepDone')})</span> : n === step ? <span className="sr-only"> ({L('step.current')})</span> : null}
+            </>
+          );
           return (
             <li key={id} className={cls} aria-current={n === step ? 'step' : undefined}>
               {can ? <Link href={`/onboarding/${project.id}/${n}`}>{inner}</Link> : <span>{inner}</span>}
             </li>
           );
         })}
-      </ol>
+      </StepList>
       {children}
     </div>
   );

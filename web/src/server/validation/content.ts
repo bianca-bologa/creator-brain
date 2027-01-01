@@ -41,6 +41,21 @@ export const UploadBatch = z.object({ files: z.array(UploadRequest).min(1).max(M
 /** After the upload: the server re-derives every path from these ids and checks the stored objects. */
 export const UploadConfirm = UploadRequest.extend({ mediaId: Uuid }).strict();
 
+/* ---------- replacing a photo ---------- */
+
+/** Show another photo of the same post on a slide. */
+export const SlidePhoto = z.object({ slideId: Uuid, mediaId: Uuid }).strict();
+
+/** What a replacement photo replaces: a photo of the post's list (every slide showing it follows), or one slide's photo. */
+export const ReplaceTarget = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('media'), mediaId: Uuid }).strict(),
+  z.object({ kind: z.literal('slide'), slideId: Uuid }).strict(),
+]);
+/** A replacement is always a photo (videos are for a later phase). */
+const ReplaceFile = UploadRequest.extend({ type: z.enum(IMAGE_TYPES) }).strict();
+export const ReplacePrepare = z.object({ target: ReplaceTarget, file: ReplaceFile }).strict();
+export const ReplaceConfirm = z.object({ target: ReplaceTarget, upload: ReplaceFile.extend({ mediaId: Uuid }).strict() }).strict();
+
 export const MediaOrder = z.object({ ids: z.array(Uuid).min(1).max(MAX_MEDIA) }).strict()
   .refine((v) => new Set(v.ids).size === v.ids.length, { message: 'duplicate ids' });
 

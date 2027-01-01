@@ -255,6 +255,17 @@ export async function selectOption(db: Db, userId: string, table: 'hooks' | 'cap
   if (set.error) throw fromPostgrest(set.error);
 }
 
+/** Points slides of a post at one of its photos (or none). The caller checks that the photo belongs to the post; the
+    composite foreign key (media_asset_id, user_id) already refuses another user's photo. */
+export async function setSlidesMedia(db: Db, userId: string, contentId: string, slideIds: string[], mediaId: string | null): Promise<void> {
+  const ids = slideIds.map(id);
+  if (!ids.length) return;
+  const { data, error } = await db.from('slides').update({ media_asset_id: mediaId ? id(mediaId) : null })
+    .eq('user_id', uidOf(userId)).eq('content_project_id', id(contentId)).in('id', ids).select('id');
+  if (error) throw fromPostgrest(error);
+  if ((data?.length ?? 0) !== new Set(ids).size) throw new RepoError('not_found');
+}
+
 /** Replaces a slide's own style changes ({} = follow the look again). Validated strictly. */
 export async function updateSlideStyle(db: Db, userId: string, contentId: string, slideId: string, style: SlideOverrides): Promise<void> {
   const clean = SlideStyle.parse(style);

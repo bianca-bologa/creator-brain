@@ -21,6 +21,8 @@ import { availableFonts, corsBlocked, drawSlide, fontsReady, isTainted, renderNo
 import { useToast } from '../useToast';
 import { AutoGrow } from './AutoGrow';
 import { FlowSteps } from './FlowSteps';
+import { ReplacePhoto, photosOf, withSlidePhotos, type PhotoState } from './ReplacePhoto';
+import { SaveSlideButton } from './SaveSlideButton';
 import { SlideCanvas, loadPhoto } from './SlideCanvas';
 import { roleLabel, titleOf } from './labels';
 import type { SlidesData } from './slidesData';
@@ -53,6 +55,7 @@ export function EditorView({ locale, data, start }: { locale: Locale; data: Slid
   const [drawn, setDrawn] = useState(false);
   const [avail, setAvail] = useState<FontDef[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState(data.photos);
   const stageRef = useRef<HTMLCanvasElement>(null), cmpRef = useRef<HTMLCanvasElement>(null);
   const stageBox = useRef<HTMLElement>(null), host = useRef<HTMLDivElement>(null);
 
@@ -64,7 +67,7 @@ export function EditorView({ locale, data, start }: { locale: Locale; data: Slid
   const cmpLook = others.find((l) => l.id === compareId) ?? others[0] ?? null;
   const cur = items[i] ?? items[0]!;
   const eff = effectiveStyle(look.style, cur.style);
-  const photo = cur.mediaId ? data.photos[cur.mediaId] : undefined;
+  const photo = cur.mediaId ? photos[cur.mediaId] : undefined;
   const nOver = countOverrides(cur.style);
   const num = (v: number) => formatNumber(locale, v, { maximumFractionDigits: 2 });
 
@@ -142,6 +145,11 @@ export function EditorView({ locale, data, start }: { locale: Locale; data: Slid
     if (!r?.ok) { setLookId(prev); show(L('ed.err.look'), true); return; }
     show(L('ed.nowUsing', { name }));
   };
+
+  /* Another photo on a slide: only the photo links change (not part of undo; the server has already saved it). */
+  const photoChanged = (state: PhotoState) => { setItems(withSlidePhotos(itemsRef.current, state)); setPhotos(photosOf(state.media)); };
+  const exportable = items.filter((s) => !(s.mediaId && photos[s.mediaId]?.video));
+  const exportIndex = exportable.findIndex((s) => s.id === cur.id);
 
   const go = useCallback((dir: 1 | -1) => setI((x) => Math.min(itemsRef.current.length - 1, Math.max(0, x + dir))), []);
   useArrowKeys(go);
@@ -278,7 +286,7 @@ export function EditorView({ locale, data, start }: { locale: Locale; data: Slid
       <div className="editor" ref={host}>
         <nav className="strip" aria-label={L('ed.slides')}>
           {items.map((s, j) => {
-            const ph = s.mediaId ? data.photos[s.mediaId] : undefined;
+            const ph = s.mediaId ? photos[s.mediaId] : undefined;
             return (
               <button type="button" key={s.id} className={`strip-item${j === i ? ' on' : ''}`} aria-current={j === i ? 'true' : undefined}
                 aria-label={L('ed.showSlide', { i: j + 1, role: roleLabel(L, s.role) })} onClick={() => setI(j)}>
@@ -314,6 +322,12 @@ export function EditorView({ locale, data, start }: { locale: Locale; data: Slid
             <button type="button" className="btn small ghost" onClick={() => go(-1)} disabled={i === 0}>← {L('ed.prev')}</button>
             <span className="muted small" aria-live="polite">{L('ed.slideOf', { i: i + 1, n: items.length })} · {roleLabel(L, cur.role)}</span>
             <button type="button" className="btn small ghost" onClick={() => go(1)} disabled={i === items.length - 1}>{L('ed.next')} →</button>
+          </div>
+          <div className="row gap wrap stage-actions">
+            {exportIndex >= 0 ? (
+              <SaveSlideButton L={L} postId={data.post.id} title={data.title} format={data.format} look={look.style} slide={cur} index={exportIndex} onMessage={show} />
+            ) : null}
+            <ReplacePhoto L={L} postId={data.post.id} slideId={cur.id} n={i + 1} currentMediaId={cur.mediaId} photos={photos} onReplaced={photoChanged} onMessage={show} className="btn small ghost" />
           </div>
           <div className="notes" aria-live="polite">{notes.map((n) => <p key={n} className="note small">{n}</p>)}</div>
         </section>
