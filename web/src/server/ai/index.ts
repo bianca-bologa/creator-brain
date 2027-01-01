@@ -10,9 +10,13 @@ import type { AuthedContext } from '../auth/session';
 import { enqueueAiJob, getAiJob, getWorkerStatus, type AiJobView } from '../repositories/aiJobs';
 
 type Target = { projectId: string; contentProjectId?: string | null; lang: Lang };
+/** A reel job: the reel, and the item when regenerating a single one. */
+type ReelTarget = { projectId: string; reelId: string; reelItemId?: string | null; lang: Lang };
 
 const enqueue = (ctx: AuthedContext, kind: JobKind, t: Target) =>
   enqueueAiJob(ctx.db, ctx.user.id, { kind, projectId: t.projectId, contentProjectId: t.contentProjectId ?? null, lang: t.lang });
+const enqueueReel = (ctx: AuthedContext, kind: 'reel_hooks' | 'reel_descriptions', t: ReelTarget) =>
+  enqueueAiJob(ctx.db, ctx.user.id, { kind, projectId: t.projectId, reelId: t.reelId, reelItemId: t.reelItemId ?? null, lang: t.lang });
 
 export const AI = {
   followups: (ctx: AuthedContext, t: Target) => enqueue(ctx, 'followups', t),
@@ -20,6 +24,8 @@ export const AI = {
   imageAnalysis: (ctx: AuthedContext, t: Target) => enqueue(ctx, 'image_analysis', t),
   angles: (ctx: AuthedContext, t: Target) => enqueue(ctx, 'angles', t),
   content: (ctx: AuthedContext, t: Target) => enqueue(ctx, 'generate', t),
+  reelHooks: (ctx: AuthedContext, t: ReelTarget) => enqueueReel(ctx, 'reel_hooks', t),
+  reelDescriptions: (ctx: AuthedContext, t: ReelTarget) => enqueueReel(ctx, 'reel_descriptions', t),
   job: (ctx: AuthedContext, jobId: string) => getAiJob(ctx.db, ctx.user.id, jobId),
   worker: (ctx: AuthedContext) => getWorkerStatus(ctx.db),
 };

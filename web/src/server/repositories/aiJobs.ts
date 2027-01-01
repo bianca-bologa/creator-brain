@@ -16,6 +16,9 @@ export const EnqueueRequest = z.object({
   kind: JobKind,
   projectId: Uuid,
   contentProjectId: Uuid.nullable().default(null),
+  /** Reel jobs: the reel, and the item when regenerating a single one. */
+  reelId: Uuid.nullable().default(null),
+  reelItemId: Uuid.nullable().default(null),
   lang: Lang,
 }).strict();
 
@@ -50,7 +53,10 @@ export async function enqueueAiJob(db: Db, userId: string, request: unknown): Pr
   Uuid.parse(userId);
   const r = EnqueueRequest.parse(request);
   const { data, error } = await db.from('ai_jobs')
-    .insert({ project_id: r.projectId, content_project_id: r.contentProjectId, kind: r.kind, lang: r.lang })
+    .insert({
+      project_id: r.projectId, content_project_id: r.contentProjectId, kind: r.kind, lang: r.lang,
+      ...(r.reelId ? { reel_id: r.reelId } : {}), ...(r.reelItemId ? { reel_item_id: r.reelItemId } : {}),
+    })
     .select(VIEW_COLUMNS).single();
   if (error) throw fromPostgrest(error);
   return toView(data as AiJobRow);

@@ -29,10 +29,10 @@ export function AppShell({ locale, theme, projects, activeProjectId, aiMode, chi
   const switcherLabels = { current: L('shell.currentProject'), newProject: L('shell.newProjectOption'), none: L('shell.noProject') };
   const groups: { label: string; items: [string, string, IconName][] }[] = [
     { label: L('nav.g.workspace'), items: [['/', L('nav.dashboard'), 'home'], ['/projects', L('nav.projects'), 'projects']] },
-    { label: L('nav.g.create'), items: [['/studio', L('nav.studio'), 'studio'], ['/looks', L('nav.brand'), 'brand'], ['/strategy', L('nav.strategy'), 'strategy']] },
+    { label: L('nav.g.create'), items: [['/studio', L('nav.studio'), 'studio'], ['/reels', L('nav.reels'), 'reels'], ['/looks', L('nav.brand'), 'brand'], ['/strategy', L('nav.strategy'), 'strategy']] },
   ];
   const tabs: [string, string, IconName][] = [['/', L('tab.home'), 'home'], ['/studio', L('tab.studio'), 'studio'], ['/create', L('tab.create'), 'plus'], ['/looks', L('tab.looks'), 'brand']];
-  const more: [string, string, IconName][] = [['/strategy', L('nav.strategy'), 'strategy'], ['/projects', L('nav.projects'), 'projects'], ['/settings', L('nav.settings'), 'gear']];
+  const more: [string, string, IconName][] = [['/reels', L('nav.reels'), 'reels'], ['/strategy', L('nav.strategy'), 'strategy'], ['/projects', L('nav.projects'), 'projects'], ['/settings', L('nav.settings'), 'gear']];
   const mockBadge = aiMode === 'mock' ? <Link href="/settings" className="mock-badge" title={L('shell.mockTitle')}>{L('shell.mock')}</Link> : null;
 
   return (
