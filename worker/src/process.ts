@@ -13,7 +13,7 @@ import type { ImageBlock } from './prompts.ts';
 /** A claimed ai_jobs row. `input` may still be there on old rows; it is never read. */
 export type ClaimedJob = {
   id: string; user_id: string; project_id: string; content_project_id: string | null; kind: string; lang: string;
-  attempts: number; created_at?: string | null; input?: unknown;
+  attempts: number; created_at?: string | null; input?: unknown; reel_id?: string | null; reel_item_id?: string | null;
 };
 
 export type Queue = {

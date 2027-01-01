@@ -12,7 +12,7 @@ export const LANGS = ['ro', 'en'] as const;
 export const Lang = z.enum(LANGS);
 export type Lang = z.infer<typeof Lang>;
 
-export const JOB_KINDS = ['strategy', 'followups', 'image_analysis', 'angles', 'generate'] as const;
+export const JOB_KINDS = ['strategy', 'followups', 'image_analysis', 'angles', 'generate', 'reel_hooks', 'reel_descriptions'] as const;
 export const JobKind = z.enum(JOB_KINDS);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -203,12 +203,78 @@ export const GenerateResult = z.object({
   keywords: z.array(text(60)).max(8),
 });
 
+/* ---------- reels (Part 3: hooks and descriptions for an Instagram Reel) ----------
+   A reel job is "write hooks (or descriptions) for reel <id>", optionally "replace item <id>". The worker reads the
+   reel, its project, the approved strategy (when there is one) and the reel's existing items from the owner's rows. */
+
+export const REEL_TONES = ['funny', 'educational', 'inspirational', 'emotional', 'direct', 'relaxed'] as const;
+export const REEL_GOALS = ['none', 'follow', 'save', 'comment', 'link', 'buy'] as const;
+export const REEL_LIMITS = {
+  topic: 300, videoNotes: 2000, audience: 1000, toneNote: 300,
+  hook: 300, spoken: 400, description: 2200, cta: 300, hashtags: 600,
+  /** Items of one kind per reel (the database enforces it too). */
+  perKind: 30,
+} as const;
+/** How many items one batch asks for. */
+export const REEL_BATCH = { hooks: 5, descriptions: 3 } as const;
+
+export const ReelBrief = z.object({
+  topic: z.string().min(1).max(REEL_LIMITS.topic),
+  videoNotes: text(REEL_LIMITS.videoNotes),
+  audience: text(REEL_LIMITS.audience),
+  tones: z.array(z.enum(REEL_TONES)).max(REEL_TONES.length),
+  toneNote: text(REEL_LIMITS.toneNote),
+  goal: z.enum(REEL_GOALS),
+}).strict();
+export type ReelBrief = z.infer<typeof ReelBrief>;
+
+const ReelBase = {
+  /** The project's answers; mostly empty when onboarding was skipped. */
+  project: ProjectContext,
+  strategy: StrategySummary.nullable(),
+  reel: ReelBrief,
+  /** How many new items to write (1 when replacing one). */
+  count: z.number().int().min(1).max(10),
+};
+export const ReelHooksInput = z.object({
+  ...ReelBase,
+  /** Hooks the reel already has (never repeat them). */
+  avoid: z.array(text(REEL_LIMITS.hook)).max(REEL_LIMITS.perKind).default([]),
+  /** The hook being replaced, when regenerating one. */
+  replace: z.object({ text: text(REEL_LIMITS.hook), spoken: text(REEL_LIMITS.spoken) }).strict().nullable().default(null),
+}).strict();
+export const ReelDescriptionsInput = z.object({
+  ...ReelBase,
+  /** The start of each description the reel already has (never repeat them). */
+  avoid: z.array(text(300)).max(REEL_LIMITS.perKind).default([]),
+  /** The creator's saved hooks (or the first ones), so the caption fits the video's opening. */
+  hooks: z.array(text(REEL_LIMITS.hook)).max(5).default([]),
+  replace: z.object({ text: text(REEL_LIMITS.description), cta: text(REEL_LIMITS.cta) }).strict().nullable().default(null),
+}).strict();
+
+export const ReelHooksResult = z.object({
+  hooks: z.array(z.object({
+    text: filled(150).describe('On-screen text for the first seconds of the reel: short (about 12 words at most), one line, no hashtags'),
+    spoken: text(300).describe('Optional line the creator says out loud in the first two seconds; empty string when the on-screen text is enough'),
+    type: z.enum(HOOK_TYPES),
+  }).strict()).min(1).max(10).describe('Exactly "count" hooks, all different from each other and from "avoid"'),
+}).strict();
+export const ReelDescriptionsResult = z.object({
+  descriptions: z.array(z.object({
+    text: filled(2200).describe('The reel caption: the first line works on its own before "more"; short paragraphs; no hashtags in this field'),
+    cta: text(300).describe('One call to action that fits the goal; empty string when none fits'),
+    hashtags: z.array(text(60)).max(10).describe('Each starts with #, no spaces; specific beats generic'),
+  }).strict()).min(1).max(5).describe('Exactly "count" descriptions, clearly different from each other and from "avoid"'),
+}).strict();
+
 export const INPUT_SCHEMAS = {
   strategy: StrategyInput,
   followups: FollowupsInput,
   image_analysis: ImageAnalysisInput,
   angles: AnglesInput,
   generate: GenerateInput,
+  reel_hooks: ReelHooksInput,
+  reel_descriptions: ReelDescriptionsInput,
 } as const;
 
 export const RESULT_SCHEMAS = {
@@ -217,6 +283,8 @@ export const RESULT_SCHEMAS = {
   image_analysis: ImageAnalysisResult,
   angles: AnglesResult,
   generate: GenerateResult,
+  reel_hooks: ReelHooksResult,
+  reel_descriptions: ReelDescriptionsResult,
 } as const;
 
 export type JobInput<K extends JobKind> = z.infer<(typeof INPUT_SCHEMAS)[K]>;

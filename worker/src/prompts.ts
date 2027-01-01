@@ -99,12 +99,40 @@ const GENERATE_TASK = [
   'If videos is above 0, the creator also uploaded videos; they are kept for later and get no slides.',
 ].join('\n');
 
+const REEL_CONTEXT = [
+  'The reel: reel.topic (what it is about), reel.videoNotes (what happens in the video; may be empty), reel.audience (who it is for; may be empty), reel.tones (ids: funny, educational, inspirational, emotional, direct, relaxed) and reel.toneNote (the tone in the creator\'s words), reel.goal (none, follow, save, comment, link = link in bio, buy).',
+  'The project and strategy may be mostly empty (the creator may not have set them up). When the approved strategy or the profile and audience answers are there, use them for voice, audience and pillars; otherwise rely only on the reel\'s own inputs and never invent facts about the creator.',
+  'When reel.audience is empty, use the project\'s audience answers if there are any.',
+  'Only write about what the topic and video notes support. Never describe scenes, results or numbers that are not in them.',
+].join('\n');
+
+const REEL_HOOKS_TASK = [
+  'Task: write hooks for one Instagram Reel: the text on screen in the first one to three seconds, which decides whether people keep watching.',
+  REEL_CONTEXT,
+  '- Write exactly "count" hooks. Each is different in approach (type: curiosity, recognition, emotion, insight, humour, story, question or contrast), specific to this topic and video, and in the requested tones.',
+  '- text: short enough to read in two seconds on a phone (about 12 words at most), one line, no hashtags, no emojis unless the tone is clearly playful, no clickbait the video does not deliver.',
+  '- spoken: optionally, a natural line the creator can say out loud over the opening; empty when the on-screen text works alone. It should add to the text, not repeat it.',
+  '- Never repeat or lightly reword a hook in "avoid". When "replace" is given, write one clearly different alternative to that hook.',
+].join('\n');
+
+const REEL_DESCRIPTIONS_TASK = [
+  'Task: write descriptions (captions) for one Instagram Reel.',
+  REEL_CONTEXT,
+  '- Write exactly "count" descriptions that clearly differ in structure or angle (for example short and punchy, a mini story, a practical list, a question to the audience). hooks lists the creator\'s chosen hooks: the caption should fit that opening without repeating it word for word.',
+  '- text: the first line works on its own before "more"; short paragraphs; human and in the requested tones; at most one or two emojis when the tone allows. No hashtags inside text.',
+  '- cta: one call to action that fits reel.goal (follow, save, comment, link in bio, buy) and the video; for goal "none" write a light one only when it fits naturally, else an empty string. Never pushy.',
+  '- hashtags: 3 to 8 relevant tags people in this market follow, in the output language, specific beats generic; never stuff.',
+  '- Never repeat a description whose start is in "avoid". When "replace" is given, write one clearly different alternative to it.',
+].join('\n');
+
 const TASKS: Record<JobKind, string> = {
   followups: FOLLOWUPS_TASK,
   strategy: STRATEGY_TASK,
   image_analysis: IMAGE_ANALYSIS_TASK,
   angles: ANGLES_TASK,
   generate: GENERATE_TASK,
+  reel_hooks: REEL_HOOKS_TASK,
+  reel_descriptions: REEL_DESCRIPTIONS_TASK,
 };
 
 export function systemPrompt(kind: JobKind, lang: Lang): string {

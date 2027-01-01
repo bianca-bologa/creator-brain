@@ -3,7 +3,7 @@
    (jobInput.ts), and downloads photos from the private "media" bucket. The secret key bypasses Row Level Security,
    so every read here filters on the job's user_id explicitly. */
 import { createClient } from '@supabase/supabase-js';
-import type { ContentRow, MediaRow, ProjectRow, Rows } from './jobInput.ts';
+import type { ContentRow, MediaRow, ProjectRow, ReelItemRow, ReelRow, Rows } from './jobInput.ts';
 import type { ClaimedJob, Queue } from './process.ts';
 
 export type WorkerQueue = Queue & Rows & {
@@ -15,6 +15,8 @@ export type WorkerQueue = Queue & Rows & {
 const PROJECT_COLUMNS = 'id, user_id, name, creator_name, platform, followers, country, primary_language, account_status, profile, audience, objectives, extra, followups, default_look_id';
 const CONTENT_COLUMNS = 'id, user_id, project_id, title, format, story, chosen_angle, look_id';
 const MEDIA_COLUMNS = 'id, user_id, content_project_id, kind, mime_type, storage_path, preview_path, position, analysis';
+const REEL_COLUMNS = 'id, user_id, project_id, topic, video_notes, audience, tones, tone_note, goal';
+const REEL_ITEM_COLUMNS = 'id, user_id, reel_id, kind, position, text, spoken, cta, saved';
 
 export const workerClient = (url: string, secretKey: string) =>
   createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
@@ -78,6 +80,16 @@ export function supabaseRows(db: Db): Rows {
       const { data, error } = await db.from('looks').select('id, name').eq('user_id', uid).eq('project_id', pid).in('id', ids);
       if (error) fail('looks', error);
       return (data ?? []) as { id: string; name: string }[];
+    },
+    reel: async (uid, rid) => {
+      const { data, error } = await db.from('reels').select(REEL_COLUMNS).eq('user_id', uid).eq('id', rid).maybeSingle();
+      if (error) fail('reels', error);
+      return (data as ReelRow | null) ?? null;
+    },
+    reelItems: async (uid, rid) => {
+      const { data, error } = await db.from('reel_items').select(REEL_ITEM_COLUMNS).eq('user_id', uid).eq('reel_id', rid).order('position', { ascending: true }).limit(100);
+      if (error) fail('reel_items', error);
+      return (data ?? []) as ReelItemRow[];
     },
   };
 }

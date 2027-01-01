@@ -21,7 +21,11 @@ function deps(over: Partial<Deps> = {}) {
 
 describe('mock results', () => {
   it('satisfy the contract for every kind, and Romanian has no diacritics', () => {
-    const inputs: Record<string, unknown> = { followups: { project }, strategy: { project }, image_analysis: { media: media() }, angles: anglesInput(), generate: generateInput() };
+    const reel = { topic: 'Inot la 6', videoNotes: '', audience: '', tones: ['funny'], toneNote: '', goal: 'follow' };
+    const inputs: Record<string, unknown> = {
+      followups: { project }, strategy: { project }, image_analysis: { media: media() }, angles: anglesInput(), generate: generateInput(),
+      reel_hooks: { project, strategy: null, reel, count: 5 }, reel_descriptions: { project, strategy: null, reel, count: 3 },
+    };
     for (const k of JOB_KINDS) for (const l of ['ro', 'en'] as const) {
       const r = mockResult(k, inputs[k], l);
       expect(RESULT_SCHEMAS[k].safeParse(r).success, `${k} ${l}`).toBe(true);
