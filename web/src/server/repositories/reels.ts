@@ -77,9 +77,13 @@ export async function deleteReelRow(db: Db, userId: string, reelId: string): Pro
 
 /* ---------- items ---------- */
 
-export async function listReelItems(db: Db, userId: string, reelId: string): Promise<ReelItemView[]> {
-  const { data, error } = await db.from('reel_items').select('*').eq('user_id', uidOf(userId)).eq('reel_id', id(reelId))
+/** fresh: read again within the same render (after applying a job). Identical GET requests are memoized during a
+    server render, so without it the second read would return the first response; a signal opts out. */
+export async function listReelItems(db: Db, userId: string, reelId: string, opts: { fresh?: boolean } = {}): Promise<ReelItemView[]> {
+  let q = db.from('reel_items').select('*').eq('user_id', uidOf(userId)).eq('reel_id', id(reelId))
     .order('kind', { ascending: true }).order('position', { ascending: true }).limit(100);
+  if (opts.fresh) q = q.abortSignal(new AbortController().signal);
+  const { data, error } = await q;
   if (error) throw fromPostgrest(error);
   return ((data ?? []) as ReelItemRow[]).map(toItemView);
 }

@@ -95,13 +95,14 @@ export async function loadReel(ctx: AuthedContext, reelId: string): Promise<Reel
   const descJob = latestBatch(jobs, 'reel_descriptions');
   const perItem = latestPerItem(jobs);
 
+  /* Single-item jobs first: a batch applied after them skips any text they just wrote (apply_reel_job dedupes). */
   const pending: AiJobView[] = [];
-  if (hooksJob?.status === 'done' && hooksJob.result && reel.hooksJobId !== hooksJob.id) pending.push(hooksJob);
-  if (descJob?.status === 'done' && descJob.result && reel.descriptionsJobId !== descJob.id) pending.push(descJob);
   for (const [itemId, j] of perItem) {
     const it = items.find((i) => i.id === itemId);
     if (it && j.status === 'done' && j.result && it.aiJobId !== j.id) pending.push(j);
   }
+  if (hooksJob?.status === 'done' && hooksJob.result && reel.hooksJobId !== hooksJob.id) pending.push(hooksJob);
+  if (descJob?.status === 'done' && descJob.result && reel.descriptionsJobId !== descJob.id) pending.push(descJob);
   let applyFailed = false;
   for (const j of pending) {
     try { reel = await applyReelJob(ctx.db, ctx.user.id, reel.id, j.id); } catch (e) {
@@ -110,7 +111,7 @@ export async function loadReel(ctx: AuthedContext, reelId: string): Promise<Reel
       console.error('[reels] applying a job failed:', e.code);
     }
   }
-  if (pending.length) items = await listReelItems(ctx.db, ctx.user.id, reel.id);
+  if (pending.length) items = await listReelItems(ctx.db, ctx.user.id, reel.id, { fresh: true });
 
   const shown = (j: AiJobView | null, applied: string | null) => (j && (active(j) || (j.status === 'error' && applied !== j.id)) ? j : null);
   const itemJobs: Record<string, AiJobView> = {};
