@@ -53,26 +53,26 @@ export function PreviewView({ locale, data, start }: { locale: Locale; data: Sli
       </header>
       <div className="preview-layout">
         <div className="pv-main">
-        <div className="phone" role="region" aria-roledescription={L('pv.carousel')} aria-label={titleOf(L, data.title)}>
-          <div className="ph-head"><span className="avatar" aria-hidden="true">{(who[0] ?? '?').toUpperCase()}</span><strong>{who}</strong></div>
-          <div className="ph-media" {...swipe}>
-            <SlideCanvas src={ph(s.mediaId)?.url ?? null} style={style(s)} heading={s.heading} body={s.body} width={MAIN_W} height={h(MAIN_W)}
-              placeholder={ph(s.mediaId)?.video ? L('new.video') : undefined} />
-            <button type="button" className="ph-nav prev" onClick={() => go(-1)} disabled={i === 0} aria-label={L('pv.prev')}>‹</button>
-            <button type="button" className="ph-nav next" onClick={() => go(1)} disabled={i === n - 1} aria-label={L('pv.next')}>›</button>
-            <span className="ph-count" aria-live="polite"><span className="sr-only">{L('pv.count', { i: i + 1, n })}</span><span aria-hidden="true">{i + 1}/{n}</span></span>
+          <div className="phone" role="region" aria-roledescription={L('pv.carousel')} aria-label={titleOf(L, data.title)}>
+            <div className="ph-head"><span className="avatar" aria-hidden="true">{(who[0] ?? '?').toUpperCase()}</span><strong>{who}</strong></div>
+            <div className="ph-media" {...swipe}>
+              <SlideCanvas src={ph(s.mediaId)?.url ?? null} style={style(s)} heading={s.heading} body={s.body} width={MAIN_W} height={h(MAIN_W)}
+                placeholder={ph(s.mediaId)?.video ? L('new.video') : undefined} />
+              <button type="button" className="ph-nav prev" onClick={() => go(-1)} disabled={i === 0} aria-label={L('pv.prev')}>‹</button>
+              <button type="button" className="ph-nav next" onClick={() => go(1)} disabled={i === n - 1} aria-label={L('pv.next')}>›</button>
+              <span className="ph-count" aria-live="polite"><span className="sr-only">{L('pv.count', { i: i + 1, n })}</span><span aria-hidden="true">{i + 1}/{n}</span></span>
+            </div>
+            <div className="dots" aria-hidden="true">{slides.map((x, j) => <span key={x.id} className={j === i ? 'on' : undefined} />)}</div>
+            <div className="ph-cap">
+              {data.caption ? <p className="ph-text"><strong>{who}</strong> {data.caption}</p> : <p className="muted">{L('pv.noCaption')}</p>}
+              {cta ? <p className="ph-text">{cta}</p> : null}
+              {data.hashtags ? <p className="tagline">{data.hashtags}</p> : null}
+            </div>
           </div>
-          <div className="dots" aria-hidden="true">{slides.map((x, j) => <span key={x.id} className={j === i ? 'on' : undefined} />)}</div>
-          <div className="ph-cap">
-            {data.caption ? <p className="ph-text"><strong>{who}</strong> {data.caption}</p> : <p className="muted">{L('pv.noCaption')}</p>}
-            {cta ? <p className="ph-text">{cta}</p> : null}
-            {data.hashtags ? <p className="tagline">{data.hashtags}</p> : null}
+          <div className="row gap wrap pv-actions">
+            {exportIndex >= 0 ? <SaveSlideButton L={L} postId={data.post.id} title={data.title} format={data.format} look={data.look.style} slide={s} index={exportIndex} onMessage={show} /> : null}
+            <ReplacePhoto L={L} postId={data.post.id} slideId={s.id} n={i + 1} currentMediaId={s.mediaId} photos={photos} onReplaced={photoChanged} onMessage={show} className="btn small ghost" />
           </div>
-        </div>
-        <div className="row gap wrap pv-actions">
-          {exportIndex >= 0 ? <SaveSlideButton L={L} postId={data.post.id} title={data.title} format={data.format} look={data.look.style} slide={s} index={exportIndex} onMessage={show} /> : null}
-          <ReplacePhoto L={L} postId={data.post.id} slideId={s.id} n={i + 1} currentMediaId={s.mediaId} photos={photos} onReplaced={photoChanged} onMessage={show} className="btn small ghost" />
-        </div>
         </div>
         <section className="all-slides" aria-labelledby="pvAll">
           <h2 id="pvAll" className="h4">{L('pv.all')}</h2>
