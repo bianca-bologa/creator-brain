@@ -12,6 +12,7 @@ import {
 } from '@/server/services/content';
 import { editGenerated, regenerate, runAngles, startGenerate } from '@/server/services/contentAi';
 import { exportSources, recordExport, type ExportSource } from '@/server/services/editor';
+import { confirmReplace, prepareReplace, setSlidePhoto, type PhotoState } from '@/server/services/replace';
 
 export type ContentFail = { ok: false; error: 'generic' | 'invalid' | 'limit' | 'not_found' | 'conflict' };
 const fail = (where: string, e: unknown): ContentFail => {
@@ -107,4 +108,24 @@ export async function exportSourcesAction(contentId: string): Promise<{ ok: true
 export async function recordExportAction(contentId: string): Promise<{ ok: true; exportedAt: string } | ContentFail> {
   const ctx = await requireUser();
   try { const c = await recordExport(ctx, String(contentId)); return { ok: true, exportedAt: c.exportedAt ?? new Date().toISOString() }; } catch (e) { return fail('record export', e); }
+}
+
+export type { PhotoState };
+
+/** A slide shows another photo of the post (the two slides swap photos). */
+export async function setSlidePhotoAction(contentId: string, slideId: string, mediaId: string): Promise<{ ok: true; state: PhotoState } | ContentFail> {
+  const ctx = await requireUser();
+  try { return { ok: true, state: await setSlidePhoto(ctx, String(contentId), { slideId, mediaId }) }; } catch (e) { return fail('slide photo', e); }
+}
+
+/** A signed upload URL for a photo that replaces one of the post's photos, or one slide's photo. */
+export async function prepareReplaceAction(contentId: string, target: unknown, file: unknown): Promise<{ ok: true; ticket: UploadTicket; apiKey: string } | ContentFail> {
+  const ctx = await requireUser();
+  try { return { ok: true, ...(await prepareReplace(ctx, String(contentId), { target, file })) }; } catch (e) { return fail('prepare replace', e); }
+}
+
+/** Records the replacement after its upload; the old photo's files are removed. */
+export async function confirmReplaceAction(contentId: string, target: unknown, upload: unknown): Promise<{ ok: true; state: PhotoState } | ContentFail> {
+  const ctx = await requireUser();
+  try { return { ok: true, state: await confirmReplace(ctx, String(contentId), { target, upload }) }; } catch (e) { return fail('confirm replace', e); }
 }

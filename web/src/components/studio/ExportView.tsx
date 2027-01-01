@@ -6,34 +6,24 @@
    marked exported and stays editable. */
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { exportSourcesAction, recordExportAction } from '@/app/actions/content';
+import { recordExportAction } from '@/app/actions/content';
 import { formatNumber, translator } from '@/i18n';
 import type { Locale } from '@/i18n/config';
 import { format as formatOf } from '@/lib/content';
 import { effectiveStyle } from '@/lib/editor';
-import { JPEG_QUALITY, captionText, exportNames, mimeOf, qualityOf, type ImageKind } from '@/lib/export/names';
+import { downloadBlob as save, readPrefs, writePrefs } from '@/lib/export/deliver';
+import { JPEG_QUALITY, captionText, exportNames, type ImageKind } from '@/lib/export/names';
 import { zip } from '@/lib/export/zip';
-import { ExportFailure, corsBlocked, loadImage, renderSlideBlob } from '@/lib/render';
 import { useToast } from '../useToast';
 import { FlowSteps } from './FlowSteps';
+import { SaveSlideButton } from './SaveSlideButton';
 import { SlideCanvas } from './SlideCanvas';
+import { SlideProblem, originalUrls, problemText as problemTextOf, renderSlideFile, type Problem } from './slideFile';
 import { agoOrDate, roleLabel } from './labels';
 import type { SlidesData } from './slidesData';
 
 const THUMB_W = 64;
-type Problem = { code: 'photo' | 'tainted' | 'encode' | 'sources' | 'share' | 'generic'; slide?: number };
 type Phase = { kind: 'idle' } | { kind: 'working'; done: number; total: number } | { kind: 'error'; problem: Problem };
-
-class SlideProblem extends Error { constructor(public readonly problem: Problem) { super(problem.code); } }
-
-/** Starts a download of a blob (an object URL, released a minute later). */
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = name; a.rel = 'noopener';
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 export function ExportView({ locale, data }: { locale: Locale; data: SlidesData; start?: number }) {
   const L = useMemo(() => translator(locale), [locale]);
@@ -55,6 +45,13 @@ export function ExportView({ locale, data }: { locale: Locale; data: SlidesData;
   const busy = phase.kind === 'working';
   const settings = `${kind}:${kind === 'jpeg' ? quality : ''}`;
 
+  /* The file type and quality are remembered for the single-slide Save on the other screens. */
+  const loaded = useRef(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => { const p = readPrefs(); setKind(p.kind); setQuality(p.quality); loaded.current = true; });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  useEffect(() => { if (loaded.current) writePrefs({ kind, quality }); }, [kind, quality]);
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       try {
@@ -66,32 +63,16 @@ export function ExportView({ locale, data }: { locale: Locale; data: SlidesData;
   }, []);
   const shareReady = readyKey === settings;
 
-  /** Renders slides (all, or one) from the original photos. Throws SlideProblem. */
-  const render = async (only?: number): Promise<File[]> => {
-    if (only === undefined && cache.current?.key === settings) return cache.current.files;
-    const r = await exportSourcesAction(data.post.id).catch(() => null);
-    if (!r?.ok) throw new SlideProblem({ code: 'sources' });
-    const src = new Map(r.sources.map((x) => [x.slideId, x]));
-    const pick = only === undefined ? slides.map((_, j) => j) : [only];
+  /** Renders every slide from the original photos (cached per settings, for the share retry). Throws SlideProblem. */
+  const render = async (): Promise<File[]> => {
+    if (cache.current?.key === settings) return cache.current.files;
+    const src = await originalUrls(data.post.id);
     const files: File[] = [];
-    for (const [step, j] of pick.entries()) {
-      setPhase({ kind: 'working', done: step + 1, total: pick.length });
-      const s = slides[j]!;
-      const url = src.get(s.id)?.url ?? null;
-      let img: HTMLImageElement | null = null;
-      if (url) {
-        try { img = await loadImage(url); } catch {
-          throw new SlideProblem({ code: (await corsBlocked(url)) ? 'tainted' : 'photo', slide: j + 1 });
-        }
-      }
-      try {
-        const blob = await renderSlideBlob(img, { heading: s.heading, body: s.body }, effectiveStyle(data.look.style, s.style), f.w, f.h, mimeOf(kind), qualityOf(quality));
-        files.push(new File([blob], names.slide(j), { type: mimeOf(kind) }));
-      } catch (e) {
-        throw new SlideProblem(e instanceof ExportFailure ? { code: e.code, slide: j + 1 } : { code: 'generic', slide: j + 1 });
-      }
+    for (const [j, s] of slides.entries()) {
+      setPhase({ kind: 'working', done: j + 1, total: slides.length });
+      files.push(await renderSlideFile({ slide: s, url: src.get(s.id) ?? null, look: data.look.style, format: data.format, kind, quality, name: names.slide(j), n: j + 1 }));
     }
-    if (only === undefined) cache.current = { key: settings, files };
+    cache.current = { key: settings, files };
     return files;
   };
 
@@ -110,16 +91,6 @@ export function ExportView({ locale, data }: { locale: Locale; data: SlidesData;
       save(new Blob([zip(entries)], { type: 'application/zip' }), names.zip);
       setPhase({ kind: 'idle' });
       show(L('ex.downloaded', { n: files.length }));
-      await done();
-    } catch (e) { fail(e); }
-  };
-  const downloadOne = async (j: number) => {
-    if (busy) return;
-    try {
-      const [file] = await render(j);
-      save(file!, file!.name);
-      setPhase({ kind: 'idle' });
-      show(L('ex.downloaded', { n: 1 }));
       await done();
     } catch (e) { fail(e); }
   };
@@ -146,16 +117,7 @@ export function ExportView({ locale, data }: { locale: Locale; data: SlidesData;
     try { await navigator.clipboard.writeText(caption); show(L('ex.copied')); } catch { capRef.current?.select(); show(L('ex.copyFallback')); }
   };
 
-  const problemText = (p: Problem) => {
-    switch (p.code) {
-      case 'photo': return L('ex.err.photo', { i: p.slide ?? 1 });
-      case 'tainted': return L('ex.err.tainted');
-      case 'encode': return L('ex.err.encode');
-      case 'sources': return L('ex.err.sources');
-      case 'share': return L('ex.err.share');
-      default: return L('common.errorTitle');
-    }
-  };
+  const problemText = (p: Problem) => problemTextOf(L, p);
   const when = exportedAt ? agoOrDate(locale, exportedAt) : '';
   const ext = kind === 'png' ? 'PNG' : 'JPEG';
 
@@ -204,7 +166,8 @@ export function ExportView({ locale, data }: { locale: Locale; data: SlidesData;
                 <li key={s.id}>
                   <SlideCanvas src={ph?.url ?? null} style={effectiveStyle(data.look.style, s.style)} heading={s.heading} body={s.body} width={THUMB_W} height={Math.round(THUMB_W * f.h / f.w)} />
                   <span className="grow small">{L('common.slideN', { i: j + 1 })} · {roleLabel(L, s.role)}<br /><span className="muted">{names.slide(j)}{s.mediaId ? '' : ` · ${L('ex.noPhoto')}`}</span></span>
-                  <button type="button" className="btn small" onClick={() => void downloadOne(j)} disabled={busy} aria-label={L('ex.downloadN', { i: j + 1 })}>{L('ex.download')}</button>
+                  <SaveSlideButton L={L} postId={data.post.id} title={data.title} format={data.format} look={data.look.style} slide={s} index={j}
+                    prefs={{ kind, quality }} disabled={busy} onMessage={show} onSaved={(at) => { if (at) setExportedAt(at); }} />
                 </li>
               );
             })}

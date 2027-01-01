@@ -18,6 +18,7 @@ import { useToast } from '../useToast';
 import { AutoGrow } from './AutoGrow';
 import { SlideCanvas } from './SlideCanvas';
 import { FlowSteps } from './FlowSteps';
+import { ReplacePhoto, photosOf, withSlidePhotos, type PhotoState } from './ReplacePhoto';
 import { captionKindLabel, ctaTypeLabel, hookTypeLabel, roleLabel } from './labels';
 import { saveLabelKey, useAutosave } from './useAutosave';
 
@@ -50,6 +51,7 @@ export function GeneratedView({ locale, data }: { locale: Locale; data: Generate
   const [hashtags, setHashtags] = useState(data.hashtags);
   const [job, setJob] = useState(data.job);
   const [regenBusy, setRegenBusy] = useState(false);
+  const [photos, setPhotos] = useState(data.photos);
   const saver = useAutosave<GeneratedEditInput>(async (_k, e) => (await editGeneratedAction(data.post.id, e)).ok);
   const has = g.hooks.length > 0 || g.slides.length > 0;
   const f = formatOf(data.format);
@@ -97,6 +99,7 @@ export function GeneratedView({ locale, data }: { locale: Locale; data: Generate
     setG((cur) => ({ ...cur, slides: cur.slides.map((s) => (s.id === last.id ? { ...s, heading: cta.text } : s)) }));
     show(L('gen.lastUpdated'));
   };
+  const photoChanged = (state: PhotoState) => { setG((cur) => ({ ...cur, slides: withSlidePhotos(cur.slides, state) })); setPhotos(photosOf(state.media)); };
   const tags = (k: string, h: string) => { setKeywords(k); setHashtags(h); saver.put('tags', { kind: 'tags', keywords: k, hashtags: h }); };
 
   const regenerate = async () => {
@@ -170,7 +173,7 @@ export function GeneratedView({ locale, data }: { locale: Locale; data: Generate
             <p className="muted small">{L('common.asteriskHint')}{data.look.name ? ` · ${L('gen.lookUsed', { name: data.look.name })}` : ''}</p>
             <ol className="slide-list">
               {g.slides.map((s, i) => {
-                const photo = s.mediaId ? data.photos[s.mediaId] : undefined;
+                const photo = s.mediaId ? photos[s.mediaId] : undefined;
                 return (
                   <li key={s.id} className="slide-row">
                     <SlideThumb src={photo?.url ?? null} style={effectiveStyle(data.look.style, s.style)} heading={s.heading} body={s.body} w={THUMB_W} h={thumbH} />
@@ -178,6 +181,9 @@ export function GeneratedView({ locale, data }: { locale: Locale; data: Generate
                       <span className="small"><strong>{L('common.slideN', { i: i + 1 })}</strong> · <span className="muted">{roleLabel(L, s.role)}</span></span>
                       <AutoGrow value={s.heading} maxLength={600} aria-label={L('gen.slideHeading', { i: i + 1 })} onValue={(v) => editSlide(s.id, v, s.body)} />
                       <AutoGrow value={s.body} maxLength={1200} placeholder={L('gen.bodyPh')} aria-label={L('gen.slideBody', { i: i + 1 })} onValue={(v) => editSlide(s.id, s.heading, v)} />
+                      <div className="slide-actions">
+                        <ReplacePhoto L={L} postId={data.post.id} slideId={s.id} n={i + 1} currentMediaId={s.mediaId} photos={photos} onReplaced={photoChanged} onMessage={show} className="btn small ghost" />
+                      </div>
                     </div>
                   </li>
                 );
