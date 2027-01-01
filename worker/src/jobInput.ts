@@ -6,8 +6,8 @@
    mirrors what the app used to build (prototype/js/ai.js): same fields, same limits, same lenient reading of stored
    JSON. */
 import {
-  AnglesResult, FORMATS, ImageAnalysisResult, MODEL_IMAGE_TYPES, ProjectContext, STRATEGY_SECTIONS,
-  type JobInput, type JobKind, type MediaRef,
+  AnglesResult, FORMATS, ImageAnalysisResult, MODEL_IMAGE_TYPES, ProjectContext, REEL_BATCH, REEL_GOALS, REEL_LIMITS, REEL_TONES, STRATEGY_SECTIONS,
+  type JobInput, type JobKind, type MediaRef, type ReelBrief,
 } from './contract.ts';
 import { JobError } from './errors.ts';
 import { assertMediaPath, type MediaFile, type MediaScope } from './images.ts';
@@ -27,6 +27,13 @@ export type MediaRow = {
   preview_path: string | null; position: number; analysis: unknown;
 };
 
+export type ReelRow = {
+  id: string; user_id: string; project_id: string; topic: string; video_notes: string; audience: string; tones: unknown; tone_note: string; goal: string;
+};
+export type ReelItemRow = {
+  id: string; user_id: string; reel_id: string; kind: string; position: number; text: string; spoken: string; cta: string; saved: boolean;
+};
+
 /** Reads one user's rows. Every method must filter on that user_id. */
 export type Rows = {
   project: (userId: string, projectId: string) => Promise<ProjectRow | null>;
@@ -37,10 +44,16 @@ export type Rows = {
   /** The project's posts, most recently updated first. */
   recentContent: (userId: string, projectId: string, limit: number) => Promise<Pick<ContentRow, 'id' | 'title' | 'chosen_angle'>[]>;
   looks: (userId: string, projectId: string, ids: string[]) => Promise<{ id: string; name: string }[]>;
+  reel: (userId: string, reelId: string) => Promise<ReelRow | null>;
+  /** The reel's hooks and descriptions, by position. */
+  reelItems: (userId: string, reelId: string) => Promise<ReelItemRow[]>;
 };
 
 /** The job as claimed: only its ids, kind and timestamps are used. */
-export type JobRef = { user_id: string; project_id: string; content_project_id: string | null; kind: JobKind; created_at?: string | null };
+export type JobRef = {
+  user_id: string; project_id: string; content_project_id: string | null; kind: JobKind; created_at?: string | null;
+  reel_id?: string | null; reel_item_id?: string | null;
+};
 
 export type BuiltInput = {
   input: unknown;
@@ -119,6 +132,57 @@ function photo(m: MediaRow, scope: MediaScope): { ref: MediaRef; file: MediaFile
   return { ref: { mediaId: m.id, mimeType: preview ? 'image/jpeg' : (m.mime_type as MediaRef['mimeType']) }, file: { mediaId: m.id, path } };
 }
 
+/** The reel's brief as the model gets it. Stored values are read leniently (unknown tones dropped, lengths capped). */
+export function reelBrief(r: ReelRow): ReelBrief {
+  const tones = Array.isArray(r.tones) ? [...new Set(r.tones.filter((t): t is ReelBrief['tones'][number] => (REEL_TONES as readonly unknown[]).includes(t)))] : [];
+  const topic = str(r.topic).trim().slice(0, REEL_LIMITS.topic);
+  if (!topic) throw new JobError('invalid_input');
+  return {
+    topic, videoNotes: str(r.video_notes).slice(0, REEL_LIMITS.videoNotes), audience: str(r.audience).slice(0, REEL_LIMITS.audience),
+    tones, toneNote: str(r.tone_note).slice(0, REEL_LIMITS.toneNote),
+    goal: (REEL_GOALS as readonly string[]).includes(r.goal) ? (r.goal as ReelBrief['goal']) : 'none',
+  };
+}
+
+/** A reel job: the reel must be the user's and in the job's project; a target item must be in the reel and of the job's kind. */
+async function buildReelInput(job: JobRef, project: ProjectRow, rows: Rows): Promise<BuiltInput> {
+  const uid = job.user_id, pid = job.project_id, rid = job.reel_id;
+  if (job.content_project_id || !rid || !UUID_RE.test(rid)) throw new JobError('invalid_input');
+  const reel = await rows.reel(uid, rid);
+  if (!reel || reel.id !== rid || reel.user_id !== uid || reel.project_id !== pid) throw new JobError('invalid_input');
+  const kind = job.kind === 'reel_hooks' ? 'hook' : 'description';
+  const items = (await rows.reelItems(uid, rid)).filter((i) => i.user_id === uid && i.reel_id === rid).sort((a, b) => a.position - b.position);
+  const mine = items.filter((i) => i.kind === kind);
+  let target: ReelItemRow | null = null;
+  if (job.reel_item_id) {
+    target = mine.find((i) => i.id === job.reel_item_id) ?? null;
+    if (!target) throw new JobError('invalid_input');
+  }
+  const room = REEL_LIMITS.perKind - mine.length;
+  if (!target && room <= 0) throw new JobError('invalid_input');
+  const batch = kind === 'hook' ? REEL_BATCH.hooks : REEL_BATCH.descriptions;
+  const count = target ? 1 : Math.min(batch, room);
+  const strat = await rows.approvedStrategy(uid, pid);
+  const base = { project: projectContext(project), strategy: strat ? strategySummary(strat.sections) : null, reel: reelBrief(reel), count };
+  if (kind === 'hook') {
+    const input: JobInput<'reel_hooks'> = {
+      ...base,
+      avoid: mine.map((i) => str(i.text).slice(0, REEL_LIMITS.hook)).filter(Boolean),
+      replace: target ? { text: str(target.text).slice(0, REEL_LIMITS.hook), spoken: str(target.spoken).slice(0, REEL_LIMITS.spoken) } : null,
+    };
+    return { input, files: [], scope: null };
+  }
+  const hooks = items.filter((i) => i.kind === 'hook');
+  const picked = hooks.some((h) => h.saved) ? hooks.filter((h) => h.saved) : hooks;
+  const input: JobInput<'reel_descriptions'> = {
+    ...base,
+    avoid: mine.map((i) => str(i.text).slice(0, 300)).filter(Boolean),
+    hooks: picked.slice(0, 5).map((h) => str(h.text).slice(0, REEL_LIMITS.hook)).filter(Boolean),
+    replace: target ? { text: str(target.text).slice(0, REEL_LIMITS.description), cta: str(target.cta).slice(0, REEL_LIMITS.cta) } : null,
+  };
+  return { input, files: [], scope: null };
+}
+
 /* ---------- building ---------- */
 
 export async function buildJobInput(job: JobRef, rows: Rows): Promise<BuiltInput> {
@@ -126,6 +190,10 @@ export async function buildJobInput(job: JobRef, rows: Rows): Promise<BuiltInput
   if (!UUID_RE.test(uid) || !UUID_RE.test(pid)) throw new JobError('invalid_input');
   const project = await rows.project(uid, pid);
   if (!project || project.id !== pid || project.user_id !== uid) throw new JobError('invalid_input');
+
+  /* Only reel jobs name a reel or an item (the database enforces it too). */
+  if (job.kind === 'reel_hooks' || job.kind === 'reel_descriptions') return buildReelInput(job, project, rows);
+  if (job.reel_id || job.reel_item_id) throw new JobError('invalid_input');
 
   if (job.kind === 'followups') {
     const input: JobInput<'followups'> = { project: projectContext(project) };

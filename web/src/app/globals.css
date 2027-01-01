@@ -852,3 +852,41 @@ dialog.rp-dialog { max-width: min(560px, 94vw); }
   .rp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .pv-main { min-width: 0; }
+
+/* ---------- Reels (Part 3) ---------- */
+.reel-list, .reel-items { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.reel-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0; flex-wrap: wrap; }
+.reel-row-main { min-width: 0; flex: 1 1 260px; }
+.reel-row-main .h4 { margin: 0 0 4px; overflow-wrap: anywhere; }
+.reel-row-main .h4 a { color: var(--ink); text-decoration: none; }
+.reel-row-main .h4 a:hover { text-decoration: underline; }
+.reel-row-main p { margin: 2px 0; }
+.reel-fields fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+.reel-fields legend { font-weight: 600; font-size: 14px; margin-bottom: 4px; padding: 0; }
+.reel-page h1 { overflow-wrap: anywhere; }
+.reel-details { margin-bottom: 18px; }
+.reel-details > summary { font-weight: 600; cursor: pointer; }
+.reel-filter { margin: 4px 0 14px; }
+.reel-filter .tab { display: inline-flex; align-items: center; gap: 6px; }
+.reel-filter .tab .ico { width: 15px; height: 15px; }
+.reel-section { margin: 0 0 28px; }
+.reel-section-head h2 { margin: 0; }
+.reel-section-head p { margin: 2px 0 10px; }
+.reel-section-foot { margin-top: 12px; align-items: center; }
+.reel-item { margin: 0; display: grid; gap: 10px; border: 1px solid var(--line); transition: border-color .15s; }
+.reel-item.saved { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.reel-item.busy .reel-item-fields { opacity: .6; }
+.reel-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 22px; }
+.reel-item-fields { display: grid; gap: 4px; }
+.reel-item-fields label { margin: 4px 0 0; font-weight: 500; }
+.reel-item-fields textarea.autogrow:first-of-type { font-weight: 500; }
+.reel-item-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.star-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.star-btn.on .ico path { fill: currentColor; }
+.reel-filter .tab.on .ico path { fill: currentColor; }
+@media (max-width: 900px) {
+  .reel-row > .row { width: 100%; }
+  .reel-row > .row > * { flex: 1 1 auto; }
+  .reel-item-actions > .btn { flex: 1 1 auto; justify-content: center; }
+  .reel-filter .tab { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+}

@@ -2,13 +2,14 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { vi } from 'vitest';
 import type { SpawnFn } from '../src/claude.ts';
-import type { ContentRow, MediaRow, ProjectRow, Rows } from '../src/jobInput.ts';
+import type { ContentRow, MediaRow, ProjectRow, ReelItemRow, ReelRow, Rows } from '../src/jobInput.ts';
 
 export const USER = '11111111-1111-4111-8111-111111111111';
 export const M1 = '44444444-4444-4444-8444-444444444444';
 export const M2 = '55555555-5555-4555-8555-555555555555';
 export const PROJECT = '77777777-7777-4777-8777-777777777777';
 export const CONTENT = '88888888-8888-4888-8888-888888888888';
+export const REEL = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 /** Another user. */
 export const OTHER = '22222222-2222-4222-8222-222222222222';
 
@@ -68,8 +69,16 @@ export const mediaRow = (id: string, position: number, over: Partial<MediaRow> =
   preview_path: null, position, analysis: null, ...over,
 });
 
+export const reelRow = (over: Partial<ReelRow> = {}): ReelRow => ({
+  id: REEL, user_id: USER, project_id: PROJECT, topic: 'Inot la 6 dimineata', video_notes: 'Intru in apa rece, apoi zambesc.', audience: 'mame ocupate',
+  tones: ['funny', 'direct'], tone_note: '', goal: 'save', ...over,
+});
+export const reelItem = (id: string, kind: 'hook' | 'description', position: number, over: Partial<ReelItemRow> = {}): ReelItemRow => ({
+  id, user_id: USER, reel_id: REEL, kind, position, text: `${kind} ${position}`, spoken: '', cta: '', saved: false, ...over,
+});
+
 type Tables = {
-  projects?: ProjectRow[]; content?: ContentRow[]; media?: MediaRow[];
+  projects?: ProjectRow[]; content?: ContentRow[]; media?: MediaRow[]; reels?: ReelRow[]; reelItems?: ReelItemRow[];
   strategies?: { user_id: string; project_id: string; status: string; sections: unknown }[];
   looks?: { id: string; user_id: string; project_id: string; name: string }[];
 };
@@ -85,5 +94,7 @@ export function memoryRows(t: Tables = {}): Rows {
     media: async (u, cid) => mediaRows.filter((m) => m.user_id === u && m.content_project_id === cid),
     recentContent: async (u, pid, limit) => content.filter((c) => c.user_id === u && c.project_id === pid).slice(0, limit),
     looks: async (u, pid, ids) => (t.looks ?? []).filter((l) => l.user_id === u && l.project_id === pid && ids.includes(l.id)),
+    reel: async (u, id) => (t.reels ?? [reelRow()]).find((r) => r.user_id === u && r.id === id) ?? null,
+    reelItems: async (u, rid) => (t.reelItems ?? []).filter((i) => i.user_id === u && i.reel_id === rid),
   };
 }

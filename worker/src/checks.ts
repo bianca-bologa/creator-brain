@@ -56,12 +56,38 @@ export function checkGenerate(input: JobInput<'generate'>, r: JobResult<'generat
   return { ...r, hooks, slides, captions, hashtags, keywords };
 }
 
+/* Reels: one line per hook, no repeats (within the answer, of the reel's existing items, or of the item being
+   replaced), at most "count" items, tidy hashtags. An answer left with nothing new is invalid and retried. */
+const key = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+const oneLine = (s: string) => s.replace(/\s*\n+\s*/g, ' ').trim();
+
+export function checkReelHooks(input: JobInput<'reel_hooks'>, r: JobResult<'reel_hooks'>): JobResult<'reel_hooks'> {
+  const seen = new Set([...input.avoid, ...(input.replace ? [input.replace.text] : [])].map(key));
+  const hooks = r.hooks.map((h) => ({ ...h, text: oneLine(h.text), spoken: oneLine(h.spoken) }))
+    .filter((h) => { const k = key(h.text); if (!k || seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, input.count);
+  if (!hooks.length) throw bad();
+  return { hooks };
+}
+
+export function checkReelDescriptions(input: JobInput<'reel_descriptions'>, r: JobResult<'reel_descriptions'>): JobResult<'reel_descriptions'> {
+  const start = (s: string) => key(s).slice(0, 300);
+  const seen = new Set([...input.avoid, ...(input.replace ? [input.replace.text] : [])].map(start));
+  const descriptions = r.descriptions.map((d) => ({ text: d.text.trim(), cta: oneLine(d.cta), hashtags: [...new Set(d.hashtags.map(normaliseHashtag).filter(Boolean))].slice(0, 10) }))
+    .filter((d) => { const k = start(d.text); if (!k || seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, input.count);
+  if (!descriptions.length) throw bad();
+  return { descriptions };
+}
+
 /** Returns the result to store (possibly corrected), or throws JobError('invalid_output'). */
 export function checkResult(kind: JobKind, input: unknown, result: Record<string, unknown>): Record<string, unknown> {
   switch (kind) {
     case 'image_analysis': return checkImageAnalysis(input as JobInput<'image_analysis'>, result as JobResult<'image_analysis'>);
     case 'angles': return checkAngles(result as JobResult<'angles'>);
     case 'generate': return checkGenerate(input as JobInput<'generate'>, result as JobResult<'generate'>);
+    case 'reel_hooks': return checkReelHooks(input as JobInput<'reel_hooks'>, result as JobResult<'reel_hooks'>);
+    case 'reel_descriptions': return checkReelDescriptions(input as JobInput<'reel_descriptions'>, result as JobResult<'reel_descriptions'>);
     default: return result;
   }
 }
