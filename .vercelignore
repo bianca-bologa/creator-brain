@@ -9,3 +9,4 @@ prototype/
 **/.next/
 **/node_modules/
 *.tsbuildinfo
+.claude/
